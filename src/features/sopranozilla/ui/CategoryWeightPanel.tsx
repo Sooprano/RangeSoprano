@@ -51,6 +51,16 @@ function strokeOf(e: { button?: number; altKey: boolean }): PaintStroke {
   return e.altKey ? 'restore' : 'paint';
 }
 
+/**
+ * D162: a weight's color on one gradient — rose at 0, amber at 50, green at
+ * 100 (hue −10° → 40° → 145°), bright enough on the dark pill.
+ */
+function weightColor(w: number): string {
+  const t = Math.max(0, Math.min(100, w));
+  const hue = t <= 50 ? -10 + (50 * t) / 50 : 40 + (105 * (t - 50)) / 50;
+  return `hsl(${Math.round((hue + 360) % 360)} 90% 62%)`;
+}
+
 export function CategoryWeightPanel({
   label,
   meaning,
@@ -157,22 +167,24 @@ export function CategoryWeightPanel({
               </span>
               {on && (
                 <>
-                  {/* D161: the weight in a dark pill, amber = follows, rose = 0 —
-                      readable on any row color. */}
+                  {/* D161–D162: the weight in a dark pill, colored on a
+                      gradient (rose 0 → amber 50 → green 100), so 100 and 50
+                      read apart on any row color. */}
                   <span
-                    className={cn(
-                      'pointer-events-none mt-[1px] rounded-[3px] bg-slate-950/80 px-[3px] py-[1px] text-[8px] font-bold tabular-nums sm:text-[9px]',
-                      w > 0 ? 'text-amber-300' : 'text-rose-400',
-                    )}
+                    className="pointer-events-none mt-[1px] rounded-[3px] bg-slate-950/80 px-[3px] py-[1px] text-[8px] font-bold tabular-nums sm:text-[9px]"
+                    style={{ color: weightColor(w) }}
                   >
                     {w}
                   </span>
-                  {/* The weight as a bar: filled = continues, light = does not. */}
+                  {/* The weight as a bar, in the same color. */}
                   <span
                     aria-hidden
-                    className="pointer-events-none absolute inset-x-[2px] bottom-[2px] h-[3px] overflow-hidden rounded-full bg-white/70"
+                    className="pointer-events-none absolute inset-x-[2px] bottom-[2px] h-[3px] overflow-hidden rounded-full bg-slate-950/70"
                   >
-                    <span className="block h-full bg-slate-900" style={{ width: `${w}%` }} />
+                    <span
+                      className="block h-full"
+                      style={{ width: `${w}%`, backgroundColor: weightColor(w) }}
+                    />
                   </span>
                 </>
               )}
