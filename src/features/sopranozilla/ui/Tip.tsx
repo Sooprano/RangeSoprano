@@ -13,10 +13,13 @@ export function Tip({
   text,
   children,
   className,
+  hover = true,
 }: {
   text: string;
   children: (describedBy: string) => ReactNode;
   className?: string;
+  /** false: opens only on keyboard focus (the table rows, D164). */
+  hover?: boolean;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -32,7 +35,7 @@ export function Tip({
       className={cn('relative block', className)}
       onMouseEnter={() => {
         clear();
-        timer.current = window.setTimeout(() => setOpen(true), DELAY_MS);
+        if (hover) timer.current = window.setTimeout(() => setOpen(true), DELAY_MS);
       }}
       onMouseLeave={() => {
         clear();

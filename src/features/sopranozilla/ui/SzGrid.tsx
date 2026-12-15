@@ -201,6 +201,11 @@ type SzGridProps = {
   highlightHex?: string | null;
   /** «Rango preflop» (D157): colors by hand type. */
   byType?: boolean;
+  /**
+   * D163: the filtered grid is for looking, like the reference tool — a click
+   * opens the hand's suits; painting needs the «Pintar» toggle.
+   */
+  viewOnly?: boolean;
 };
 
 function handAt(e: PointerEvent<HTMLDivElement>): HandNotation | null {
@@ -225,6 +230,7 @@ export function SzGrid({
   eqMatrix = null,
   highlightHex = null,
   byType = false,
+  viewOnly = false,
 }: SzGridProps) {
   const painting = useRef<{ stroke: PaintStroke } | null>(null);
 
@@ -242,15 +248,19 @@ export function SzGrid({
       aria-label="Rango del villano, 13 por 13"
       // The page grid (anchors the floating suit picker); not the builder preview.
       data-sz-grid={readOnly ? undefined : ''}
-      className={cn('grid gap-[2px] select-none', !readOnly && 'cursor-crosshair')}
+      className={cn(
+        'grid gap-[2px] select-none',
+        !readOnly && (viewOnly ? 'cursor-pointer' : 'cursor-crosshair'),
+      )}
       style={{ gridTemplateColumns: 'repeat(13, minmax(0, 1fr))' }}
       onPointerDown={(e) => {
         const hand = handAt(e);
         if (readOnly || !hand) return;
-        if (e.shiftKey && e.button === 0) {
+        if ((e.shiftKey || viewOnly) && e.button === 0) {
           onOpen(hand);
           return;
         }
+        if (viewOnly) return;
         const stroke = strokeOf(e);
         painting.current = { stroke };
         onStrokeStart?.();
@@ -273,7 +283,7 @@ export function SzGrid({
         const hand = (e.target as HTMLElement).dataset.hand;
         if (!hand) return;
         e.preventDefault();
-        if (e.shiftKey) {
+        if (e.shiftKey || viewOnly) {
           onOpen(hand);
           return;
         }

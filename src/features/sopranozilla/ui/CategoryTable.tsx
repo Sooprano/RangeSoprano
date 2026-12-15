@@ -120,7 +120,9 @@ function Row({
             className={cn('h-3 w-1 shrink-0 rounded-full', !color && 'opacity-40')}
             style={{ backgroundColor: hex }}
           />
-          <Tip text={definition} className="min-w-0 flex-1">
+          {/* D164: the definition no longer pops over the next columns on
+              hover; it shows under the grid (and here on keyboard focus). */}
+          <Tip text={definition} hover={false} className="min-w-0 flex-1">
             {(describedBy) => (
               <button
                 type="button"
@@ -211,7 +213,15 @@ function Row({
               <Settings className="h-3.5 w-3.5" />
             </button>
           )}
-          {s === 'follow' ? row.state?.w : s === 'exclude' ? 0 : '—'}
+          {s === 'follow' ? (
+            row.state?.w
+          ) : s === 'exclude' ? (
+            0
+          ) : (
+            <span title="Sin marcar: esta fila no decide. Sus manos siguen solo si otra fila con ✓ las incluye (un FD con top pair sigue por Top pair).">
+              —
+            </span>
+          )}
         </span>
       </td>
       <td className="py-1">
@@ -352,7 +362,15 @@ export function CategoryTable({ header, ...props }: Props) {
                       />
                     </div>
                   ) : (
-                    g.label
+                    <div className="flex flex-wrap items-baseline gap-x-2">
+                      <span>{g.label}</span>
+                      {/* D165: why draws show «—» and made hands 100. */}
+                      {g.rows.some((r) => !r.state?.s) && g.id !== 'made' && (
+                        <span className="text-[11px] font-normal normal-case tracking-normal text-content-muted">
+                          — = sin marcar: no deciden, siguen por su mano hecha
+                        </span>
+                      )}
+                    </div>
                   )}
                 </th>
               </tr>
@@ -415,7 +433,7 @@ export function CategoryTable({ header, ...props }: Props) {
             ['X', '✗ en la fila seleccionada'],
             [
               'Clic / arrastre',
-              'Pintar la mano entera con el peso del pincel',
+              'Con «Pintar» activo (o armando el rango): pintar la mano entera; si no, ver sus palos',
             ],
             ['Clic derecho', 'Quitar la mano (peso 0)'],
             ['Alt + clic', 'Restaurar la mano (vuelve a lo que digan las filas)'],

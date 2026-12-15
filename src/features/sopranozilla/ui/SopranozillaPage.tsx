@@ -29,7 +29,7 @@ import { formatCard, type CardId } from '../engine/cards';
 import { combosOfClass, type ComboId, type ComboWeights } from '../engine/combos';
 import { rangeToSavedText } from '../engine/rangeExport';
 import { parseFiltersExport, exportFilters } from '../schemas/filters';
-import type { CustomFilter, FilterExpr } from '../engine/filterExpr';
+import { describeExpr, type CustomFilter, type FilterExpr } from '../engine/filterExpr';
 import { useFiltersStore } from '../store/filtersStore';
 import { pushToast } from '@/store/toastStore';
 import { FilterBuilder } from './FilterBuilder';
@@ -241,6 +241,8 @@ export default function SopranozillaPage() {
   // D159: a ✓ / ✗ while the grid edits the start range switches it to «Lo que
   // sigue»; a short note under the switch says so.
   const [switchedNote, setSwitchedNote] = useState(false);
+  // D163: filtering (②) the grid is for looking; it paints with «Pintar» on.
+  const [paintOn, setPaintOn] = useState(false);
   useEffect(() => {
     if (!switchedNote) return;
     const t = setTimeout(() => setSwitchedNote(false), 6000);
@@ -993,6 +995,14 @@ export default function SopranozillaPage() {
   const catValue = catFresh?.w ?? (editingStart ? 100 : (selectedState?.w ?? 100));
   const catRule: SuitRule = catFresh?.rule ?? { kind: 'all' };
   const highlightLabel = targetLabel(highlightTarget);
+  // D164: the hovered / selected row's definition, under the grid.
+  const highlightDefinition = (() => {
+    const t = highlightTarget;
+    if (!t) return null;
+    if (t.kind === 'cat') return CATEGORY_INFO[t.id].definition;
+    const f = filters.find((x) => x.id === t.id);
+    return f ? `Filtro personalizado: ${describeExpr(f.expr, filters)}.` : null;
+  })();
 
   // The category window (D151) follows the selected row — ↑ / ↓ move it to
   // the next row (D160); deselecting the row (or the builder taking over the
@@ -1574,7 +1584,13 @@ export default function SopranozillaPage() {
               }}
               rowLabel={actionLabel}
               brush={brush}
-              onBrush={setBrush}
+              onBrush={(w) => {
+                setBrush(w);
+                // Picking a brush weight means painting (D163).
+                if (!editingStart) setPaintOn(true);
+              }}
+              paintOn={paintOn}
+              onPaintOn={setPaintOn}
               startFixed={Boolean(st.startOverride)}
               onUnfix={() => {
                 checkpoint();
@@ -1648,6 +1664,7 @@ export default function SopranozillaPage() {
               onOpen={(h) => setOpenHand((o) => (o === h ? null : h))}
               openHand={openHand}
               byType={preflopMode}
+              viewOnly={!editingStart && !paintOn}
             />
             {!vbOn && !eqOn &&
               (preflopMode ? (
@@ -1694,8 +1711,10 @@ export default function SopranozillaPage() {
               }
               hint={
                 highlightLabel
-                  ? `Marco violeta: manos con «${highlightLabel}». Pasa el cursor por una mano para ver qué palos entran.`
-                  : 'Pasa el cursor por una mano para ver sus combos por palo. Shift+clic para editarlos.'
+                  ? `«${highlightLabel}»${highlightDefinition ? `: ${highlightDefinition}` : ''} Marco violeta: sus manos. Pasa el cursor por una mano para ver qué palos entran.`
+                  : !editingStart && !paintOn
+                    ? 'Pasa el cursor por una mano para ver sus combos por palo. Clic para editarlos.'
+                    : 'Pasa el cursor por una mano para ver sus combos por palo. Shift+clic para editarlos.'
               }
             />
             {notice && (

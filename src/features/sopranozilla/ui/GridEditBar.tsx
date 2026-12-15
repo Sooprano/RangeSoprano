@@ -1,9 +1,9 @@
 // Above the grid: WHAT the grid edits (the continuation of the edited EV row,
 // or the range the street starts with), the brush weight, import / export and
-// the mouse legend. The grid always paints — there is no brush mode to turn
-// on or off. With a table row selected («Top pair») the brush only touches
-// that row's combos; the whole row at once is the violet control under the
-// grid (one job per control: the double click on these weights was dropped).
+// the mouse legend. Building the range (①) the grid always paints; filtering
+// (②) it is for looking and paints only with «Pintar» on (D163, supersedes
+// D112 there). The grid paints whole hands; a category's combos are edited in
+// its window (D160).
 
 import {
   ArrowLeftRight,
@@ -31,6 +31,9 @@ type Props = {
   rowLabel: string;
   brush: number;
   onBrush: (w: number) => void;
+  /** D163: in ② the grid paints only with this on. */
+  paintOn: boolean;
+  onPaintOn: (on: boolean) => void;
   /** Turn / river start range fixed by hand (no longer follows the previous street). */
   startFixed: boolean;
   onUnfix: () => void;
@@ -215,11 +218,39 @@ export function GridEditBar(p: Props) {
       )}
 
       <div className="mt-2 flex flex-wrap items-center gap-2">
+        {p.target === 'row' ? (
+          <button
+            type="button"
+            aria-pressed={p.paintOn}
+            onClick={() => p.onPaintOn(!p.paintOn)}
+            title={
+              p.paintOn
+                ? 'Pincel activo: clic o arrastre en el grid pinta. Clic aquí para volver a solo mirar.'
+                : 'El grid solo se mira (clic = ver los palos de la mano). Activa el pincel para pintar.'
+            }
+            className={cn(
+              'flex items-center gap-1 rounded-md border px-1.5 py-0.5',
+              p.paintOn
+                ? 'border-sky-500 bg-sky-500/15 text-content'
+                : 'border-border text-content-muted hover:bg-surface-hover',
+            )}
+          >
+            <Paintbrush className="h-3.5 w-3.5 text-sky-500" />
+            {p.paintOn ? 'Pintando: qué % de la mano sigue' : 'Pintar'}
+          </button>
+        ) : (
+          <span className="flex items-center gap-1 text-content-muted">
+            <Paintbrush className="h-3.5 w-3.5 text-sky-500" />
+            Pincel (peso de la mano)
+          </span>
+        )}
         <span className="flex items-center gap-1 text-content-muted">
-          <Paintbrush className="h-3.5 w-3.5 text-sky-500" />
-          {p.target === 'row' ? 'Pincel (qué % de la mano sigue)' : 'Pincel (peso de la mano)'}
           <Tip
-            text={`Clic o arrastre: pintar · Clic derecho: quitar${p.target === 'row' ? ' · Alt+clic: restaurar' : ''} · Shift+clic: ver palos`}
+            text={
+              p.target === 'row' && !p.paintOn
+                ? 'Clic en una mano: ver y editar sus palos · Activa «Pintar» para pintar manos enteras'
+                : `Clic o arrastre: pintar · Clic derecho: quitar${p.target === 'row' ? ' · Alt+clic: restaurar' : ''} · Shift+clic: ver palos`
+            }
           >
             {(describedBy) => (
               <span
