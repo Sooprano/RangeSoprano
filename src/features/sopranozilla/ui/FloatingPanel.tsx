@@ -6,6 +6,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { cn } from '@/lib/cn';
 
 const GAP = 12;
 const MARGIN = 8;
@@ -16,9 +17,11 @@ type Props = {
   label: string;
   onClose: () => void;
   children: ReactNode;
+  /** Width override (default 30rem). */
+  className?: string;
 };
 
-export function FloatingPanel({ hand, label, onClose, children }: Props) {
+export function FloatingPanel({ hand, label, onClose, children, className }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
 
@@ -79,7 +82,10 @@ export function FloatingPanel({ hand, label, onClose, children }: Props) {
       ref={ref}
       role="region"
       aria-label={label}
-      className="fixed z-40 w-[30rem] max-w-[calc(100vw-1rem)] rounded-xl border border-border bg-surface shadow-surface"
+      className={cn(
+        'fixed z-40 max-w-[calc(100vw-1rem)] rounded-xl border border-border bg-surface shadow-surface',
+        className ?? 'w-[30rem]',
+      )}
       // Measured first, shown once placed (no flash at 0,0).
       style={pos ? { left: pos.left, top: pos.top } : { left: 0, top: 0, visibility: 'hidden' }}
     >

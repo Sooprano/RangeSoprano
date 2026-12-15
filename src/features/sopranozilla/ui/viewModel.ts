@@ -494,3 +494,53 @@ export function targetCombos(
     return !!cls && view.liveMask[combo] === 1 && inRow(combo, cls, target, filters, filterCtx);
   });
 }
+
+// ── Category weight panel (D151) ─────────────────────────────────────────────
+
+export type CategoryWeightCell = {
+  hand: HandNotation;
+  /** Combos of the class in the category (start weight > 0 in «lo que sigue»;
+   * live in «rango de inicio»). 0 = not in the category. */
+  combos: number;
+  /** 0..1: the part of those combos that continues («lo que sigue») or their
+   * weight in the range («rango de inicio»). NaN when not in the category. */
+  weight: number;
+};
+
+/**
+ * Per hand, how much of its part in one table row (e.g. «FD 2 cartas»)
+ * continues — what each cell of the category panel shows as a number and a
+ * bar, so the weight of every hand can be read at a glance. With `start` it
+ * is the weight of those combos in the range the villain arrives with.
+ */
+export function categoryWeightCells(
+  view: StreetView,
+  cont: ComboWeights,
+  base: ComboWeights,
+  target: RowTarget,
+  filters: readonly CustomFilter[],
+  start = false,
+): CategoryWeightCell[] {
+  const filterCtx = makeFilterContext(view.board, filters);
+  return ALL_HANDS.map((hand) => {
+    let num = 0;
+    let den = 0;
+    let combos = 0;
+    for (const id of combosOfClass(hand)) {
+      const cls = view.classes.get(id);
+      if (!cls || view.liveMask[id] !== 1) continue;
+      if (!inRow(id, cls, target, filters, filterCtx)) continue;
+      const w = base[id] ?? 0;
+      if (start) {
+        num += view.start[id] ?? 0;
+        den += 1;
+        if (w > 0) combos += w;
+      } else if (w > 0) {
+        num += Math.min(w, cont[id] ?? 0);
+        den += w;
+        combos += w;
+      }
+    }
+    return { hand, combos, weight: den > 0 ? num / den : Number.NaN };
+  });
+}

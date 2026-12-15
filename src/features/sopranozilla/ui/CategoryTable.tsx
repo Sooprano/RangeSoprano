@@ -2,12 +2,23 @@
 // the range, Hero's equity against it, weight and ✓ / ✗ of the edited EV row.
 
 import { useRef, type ReactNode } from 'react';
-import { Check, Copy, Download, Pencil, Plus, Trash2, Upload, X } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  Download,
+  Pencil,
+  Plus,
+  SlidersHorizontal,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { CATEGORY_INFO } from '../engine/categories';
 import { describeExpr, type CustomFilter } from '../engine/filterExpr';
 import type { RowTarget } from '../store/analyzerStore';
 import { combos, pct } from './format';
+import { NO_COLOR_HEX, ROW_COLORS, type RowColorKey } from './rowColors';
 import { Tip } from './Tip';
 import type { TableModel, TableRow } from './viewModel';
 
@@ -34,7 +45,14 @@ type Props = {
   filterActions: FilterActions;
   /** Narrow column: no share bar (the % column already says it). */
   compact?: boolean;
+  /** The row's color (D150): its ✓ is drawn in it; null = sin color (grey). */
+  colorOf: (target: RowTarget) => RowColorKey | null;
+  /** Right click on a row (or its sliders button): its weight window (D151). */
+  onOpenWeights: (target: RowTarget) => void;
 };
+
+/** Light colors take a dark check mark. */
+const DARK_MARK = new Set<RowColorKey | null>(['lime', 'sky', null]);
 
 function sameTarget(a: RowTarget | null, b: RowTarget): boolean {
   return a !== null && a.kind === b.kind && a.id === b.id;
@@ -65,8 +83,12 @@ function Row({
   equityPending,
   filterActions,
   compact = false,
+  colorOf,
+  onOpenWeights,
 }: { row: TableRow } & Omit<Props, 'model'>) {
   const { label, definition } = labelOf(row.target, filters);
+  const color = colorOf(row.target);
+  const hex = color ? ROW_COLORS[color].hex : NO_COLOR_HEX;
   const isSel = sameTarget(selected, row.target);
   const isHover = !isSel && sameTarget(hovered, row.target);
   const s = row.state?.s ?? null;
@@ -84,12 +106,22 @@ function Row({
     >
       <td className="py-1 pr-2">
         <div className="flex items-center gap-0.5">
+          <span
+            aria-hidden
+            title={color ? `Color: ${ROW_COLORS[color].label}` : 'Sin color'}
+            className={cn('h-3 w-1 shrink-0 rounded-full', !color && 'opacity-40')}
+            style={{ backgroundColor: hex }}
+          />
           <Tip text={definition} className="min-w-0 flex-1">
             {(describedBy) => (
               <button
                 type="button"
                 data-row={`${row.target.kind}:${row.target.id}`}
                 onClick={() => onSelect(row.target)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  onOpenWeights(row.target);
+                }}
                 aria-describedby={describedBy}
                 aria-pressed={isSel}
                 className={cn(
@@ -106,6 +138,14 @@ function Row({
               </button>
             )}
           </Tip>
+          {isSel && (
+            <IconButton
+              label={`Peso, color y palos de ${label}`}
+              onClick={() => onOpenWeights(row.target)}
+            >
+              <SlidersHorizontal className="h-3 w-3" />
+            </IconButton>
+          )}
           {row.target.kind === 'custom' && (
             <>
               <IconButton
@@ -163,9 +203,12 @@ function Row({
             className={cn(
               'rounded p-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-light',
               s === 'follow'
-                ? 'bg-emerald-600 text-white'
+                ? DARK_MARK.has(color)
+                  ? 'text-slate-950'
+                  : 'text-white'
                 : 'text-content-muted hover:bg-surface-hover',
             )}
+            style={s === 'follow' ? { backgroundColor: hex } : undefined}
           >
             <Check className="h-3.5 w-3.5" />
           </button>
@@ -336,7 +379,10 @@ export function CategoryTable(props: Props) {
             ['Clic derecho', 'Quitar la mano (peso 0)'],
             ['Alt + clic', 'Restaurar la mano (vuelve a lo que digan las filas)'],
             ['Shift + clic', 'Ver y editar los palos de la mano'],
-            ['Control violeta', 'Con una fila elegida: toda la fila a la vez (peso y palos)'],
+            [
+              'Clic derecho en una fila',
+              'Ventana de la categoría: peso mano por mano o de toda la fila, color y palos',
+            ],
             ['Ctrl + Z', 'Deshacer la última edición'],
             [
               'Inv',

@@ -95,13 +95,17 @@ import {
   startCategoryEntries,
   tableModel,
   targetCombos,
+  categoryWeightCells,
   type SuitRule,
 } from './viewModel';
 import { HoverCombos } from './HoverCombos';
 import { FloatingPanel } from './FloatingPanel';
-import { RowSuitFilter } from './RowSuitFilter';
+import { RangePieChart } from './RangePieChart';
+import { rangePie, sliceHex, type PieSliceKey } from './rangePie';
+import { rowColorOf } from './rowColors';
+import { useRowColorsStore } from '../store/rowColorsStore';
 import { SuitPicker } from './SuitPicker';
-import { WeightControl } from './WeightControl';
+import { CategoryWeightPanel } from './CategoryWeightPanel';
 import { useElementWidth } from './useElementWidth';
 
 /**
@@ -367,6 +371,8 @@ export default function SopranozillaPage() {
     [builder, draft, filters],
   );
   const [hovered, setHovered] = useState<HandNotation | null>(null);
+  // The category weight window (D151): opened with a right click on a row.
+  const [weightPanel, setWeightPanel] = useState<RowTarget | null>(null);
   const [openHand, setOpenHand] = useState<HandNotation | null>(null);
   // Hovering a table row previews it in the grid; a click keeps it (selectedCategory).
   const [hoverCategory, setHoverCategory] = useState<RowTarget | null>(null);
@@ -666,6 +672,26 @@ export default function SopranozillaPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [view, cont, editedRow, eq.table, eq.version, filters, base, baseName],
   );
+  // The range pie (D150): what continues by color + what folds; hovering a
+  // slice lights its hands up in the grid in that color.
+  const rowColors = useRowColorsStore((s) => s.colors);
+  const [hoverSlice, setHoverSlice] = useState<PieSliceKey | null>(null);
+  const pie = useMemo(
+    () =>
+      view && cont
+        ? rangePie(view, cont, editedRow, base ?? view.start, filters, rowColors)
+        : null,
+    [view, cont, editedRow, base, filters, rowColors],
+  );
+  const activeSlice = hoverSlice && pie?.hands.has(hoverSlice) ? hoverSlice : null;
+  const gridShown = useMemo(() => {
+    if (!activeSlice || !pie) return cells;
+    const shares = pie.hands.get(activeSlice);
+    return cells.map((c) => {
+      const share = shares?.get(c.hand) ?? 0;
+      return { ...c, highlighted: share > 0, categoryShare: share };
+    });
+  }, [cells, pie, activeSlice]);
   const heroEq = useMemo(
     () => (view ? equityOf(view.start, eq.table) : Number.NaN),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -940,6 +966,40 @@ export default function SopranozillaPage() {
   const catRule: SuitRule = catFresh?.rule ?? { kind: 'all' };
   const highlightLabel = targetLabel(highlightTarget);
 
+  // The category window (D151) follows the selected row: deselecting the row
+  // (or the builder taking over the grid) closes it.
+  const panelTarget =
+    weightPanel &&
+    !builder &&
+    selectedCategory &&
+    selectedCategory.kind === weightPanel.kind &&
+    selectedCategory.id === weightPanel.id
+      ? selectedCategory
+      : null;
+  const panelCells =
+    panelTarget && cont
+      ? categoryWeightCells(
+          view,
+          shown ?? cont,
+          base ?? view.start,
+          panelTarget,
+          filters,
+          editingStart,
+        )
+      : null;
+  const panelCombos = panelCells?.reduce((a, c) => a + c.combos, 0) ?? 0;
+  const panelFollows = (() => {
+    if (!panelCells || editingStart) return Number.NaN;
+    let num = 0;
+    for (const c of panelCells) if (!Number.isNaN(c.weight)) num += c.weight * c.combos;
+    return panelCombos > 0 ? num / panelCombos : Number.NaN;
+  })();
+  const openWeights = (t: RowTarget) => {
+    selectCategory(t);
+    setWeightPanel(t);
+    setOpenHand(null);
+  };
+
   const streetName = { flop: 'flop', turn: 'turn', river: 'river' }[activeStreet];
   const startLabel = activeStreet === 'flop' ? 'Rango preflop' : `Rango al empezar el ${streetName}`;
 
@@ -954,7 +1014,8 @@ export default function SopranozillaPage() {
       `${h} no tiene combos de «${selectedLabel}»: con esa fila elegida el pincel solo pinta sus combos. Tócala otra vez en la tabla para soltarla.`,
     );
 
-  const paintCell = (h: HandNotation, stroke: PaintStroke) => {
+  /** `w`: the weight to paint (default: the brush; the category window passes its own). */
+  const paintCell = (h: HandNotation, stroke: PaintStroke, w: number = brush) => {
     const limited = limitTo(h);
     if (limited && limited.length === 0) {
       blockedNotice(h);
@@ -962,7 +1023,7 @@ export default function SopranozillaPage() {
     }
     if (editingStart) {
       if (stroke === 'restore') return;
-      const weight = stroke === 'remove' ? 0 : brush / 100;
+      const weight = stroke === 'remove' ? 0 : w / 100;
       editStart(
         activeStreet,
         (limited ?? combosOfClass(h)).map((combo) => ({ combo, weight })),
@@ -985,7 +1046,7 @@ export default function SopranozillaPage() {
       return;
     }
     setNotice(null);
-    const weight = mirror(stroke === 'restore' ? null : stroke === 'remove' ? 0 : brush);
+    const weight = mirror(stroke === 'restore' ? null : stroke === 'remove' ? 0 : w);
     if (limited) {
       // Only the row's combos of this hand, written per combo.
       setComboOverrides(limited.map((combo) => ({ combo, weight })));
@@ -1524,7 +1585,8 @@ export default function SopranozillaPage() {
               />
             )}
             <SzGrid
-              cells={cells}
+              cells={gridShown}
+              highlightHex={activeSlice ? sliceHex(activeSlice) : null}
               readOnly={vbOn || eqOn}
               eqMatrix={eqMatrixCells}
               vb={vbCells}
@@ -1560,6 +1622,14 @@ export default function SopranozillaPage() {
                 {notice}
               </p>
             )}
+            {pie && !vbOn && !eqOn && (
+              <RangePieChart
+                pie={pie}
+                title={baseName ? `De ${baseName}, lo que sigue en «${actionLabel}»` : `Lo que sigue en «${actionLabel}»`}
+                hovered={activeSlice}
+                onHover={setHoverSlice}
+              />
+            )}
             {openHand && openCombos && (
               <FloatingPanel
                 hand={openHand}
@@ -1582,34 +1652,48 @@ export default function SopranozillaPage() {
                 />
               </FloatingPanel>
             )}
-            <WeightControl
-              targetLabel={selectedLabel}
-              meaning={
-                editingStart ? (
-                  <>
-                    peso de sus combos en el{' '}
-                    <span className="text-content">
-                      {activeStreet === 'flop' ? 'rango preflop' : `rango del ${streetName}`}
-                    </span>{' '}
-                    (100 = como estaba)
-                  </>
-                ) : (
-                  <>
-                    qué % sigue en <span className="text-content">«{actionLabel}»</span>
-                  </>
-                )
-              }
-              value={catValue}
-              onChange={(w) => editCategory({ w })}
-            >
-              {selectedLabel && (
-                <RowSuitFilter
+            {selectedLabel && !panelTarget && selectedCategory && (
+              <button
+                type="button"
+                onClick={() => openWeights(selectedCategory)}
+                className="mt-3 w-full rounded-xl border border-violet-400/60 bg-surface/40 px-3 py-2 text-left text-xs text-content-muted hover:bg-surface-hover"
+              >
+                <span className="text-content">«{selectedLabel}»</span>: peso, color y palos de toda
+                la categoría → <span className="font-medium text-content">abrir</span> (o clic derecho
+                en la fila)
+              </button>
+            )}
+            {panelTarget && panelCells && selectedLabel && (
+              <FloatingPanel
+                hand="AA"
+                label={`Peso de «${selectedLabel}»`}
+                onClose={() => setWeightPanel(null)}
+                className="w-[27rem]"
+              >
+                <CategoryWeightPanel
+                  key={`${catKey}|${inverted ? 'inv' : ''}`}
                   label={selectedLabel}
+                  meaning={
+                    editingStart
+                      ? `peso de sus combos en el ${activeStreet === 'flop' ? 'rango preflop' : `rango del ${streetName}`} (100 = como estaba)`
+                      : `qué % sigue en «${actionLabel}»`
+                  }
+                  cells={panelCells}
+                  combos={panelCombos}
+                  total={model?.total ?? 0}
+                  follows={panelFollows}
+                  color={rowColorOf(panelTarget, rowColors)}
+                  onColor={(c) => useRowColorsStore.getState().setColor(panelTarget, c)}
+                  initialWeight={catValue}
+                  onPaint={(h, stroke, w) => paintCell(h, stroke, w)}
+                  onStrokeStart={() => checkpoint()}
+                  onApplyAll={(w) => editCategory({ w })}
                   rule={catRule}
-                  onApply={(rule) => editCategory({ rule })}
+                  onRule={(rule) => editCategory({ rule })}
+                  onClose={() => setWeightPanel(null)}
                 />
-              )}
-            </WeightControl>
+              </FloatingPanel>
+            )}
           </div>
           <div className="min-w-0">
             <CategoryTable
@@ -1631,6 +1715,8 @@ export default function SopranozillaPage() {
               onToggle={toggle}
               equityPending={eq.progress !== null || eq.table === null}
               compact={layout !== 'narrow'}
+              colorOf={(t) => rowColorOf(t, rowColors)}
+              onOpenWeights={openWeights}
             />
           </div>
           {layout === 'wide' && <div className={cn('min-w-0', STICKY_COLUMN)}>{evPanel}</div>}

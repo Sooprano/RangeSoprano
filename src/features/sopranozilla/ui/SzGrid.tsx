@@ -44,6 +44,8 @@ type CellProps = {
   vbBluff: number;
   /** «Equity matrix» (D145): the hand's equity vs Hero (null = off, NaN = not in range). */
   eqVal: number | null;
+  /** Highlight in a pie color instead of violet (D150: hovering a pie slice). */
+  ringHex: string | null;
 };
 
 const Cell = memo(function Cell({
@@ -60,6 +62,7 @@ const Cell = memo(function Cell({
   vbTie,
   vbBluff,
   eqVal,
+  ringHex,
 }: CellProps) {
   const f = Math.round(follows * 1000) / 10;
   const r = Math.round(inRange * 1000) / 10;
@@ -102,13 +105,16 @@ const Cell = memo(function Cell({
                 : 'text-content-muted',
         // Selected table row: its hands get a violet frame, the rest fade out.
         highlighted === false && 'opacity-15',
-        highlighted === true && 'ring-2 ring-inset ring-violet-400',
+        highlighted === true && !ringHex && 'ring-2 ring-inset ring-violet-400',
         live === 0 && 'cursor-not-allowed opacity-20 line-through',
         overridden && 'ring-2 ring-inset ring-sky-400',
         open && 'outline outline-2 outline-offset-1 outline-amber-400',
         'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-light',
       )}
-      style={background ? { backgroundImage: background } : undefined}
+      style={{
+        ...(background ? { backgroundImage: background } : {}),
+        ...(highlighted === true && ringHex ? { boxShadow: `inset 0 0 0 2px ${ringHex}` } : {}),
+      }}
     >
       <span
         className={cn(
@@ -127,8 +133,14 @@ const Cell = memo(function Cell({
         // How much of the class the category explains (e.g. 2 of 4 combos).
         <span
           aria-hidden
-          className="pointer-events-none absolute bottom-[2px] left-[2px] h-[3px] rounded-full bg-violet-400"
-          style={{ width: `calc(${Math.round(categoryShare * 100)}% - 4px)` }}
+          className={cn(
+            'pointer-events-none absolute bottom-[2px] left-[2px] h-[3px] rounded-full',
+            !ringHex && 'bg-violet-400',
+          )}
+          style={{
+            width: `calc(${Math.round(categoryShare * 100)}% - 4px)`,
+            ...(ringHex ? { backgroundColor: ringHex } : {}),
+          }}
         />
       )}
     </button>
@@ -153,6 +165,8 @@ type SzGridProps = {
   vb?: ReadonlyMap<HandNotation, VbCell> | null;
   /** «Equity matrix» (D145): per-hand villain equity vs Hero; the grid is read-only. */
   eqMatrix?: ReadonlyMap<HandNotation, number> | null;
+  /** Color of the highlighted hands (a hovered pie slice); default violet. */
+  highlightHex?: string | null;
 };
 
 function handAt(e: PointerEvent<HTMLDivElement>): HandNotation | null {
@@ -175,6 +189,7 @@ export function SzGrid({
   openHand,
   vb = null,
   eqMatrix = null,
+  highlightHex = null,
 }: SzGridProps) {
   const painting = useRef<{ stroke: PaintStroke } | null>(null);
 
@@ -249,6 +264,7 @@ export function SzGrid({
           vbTie={vb?.get(c.hand)?.tie ?? 0}
           vbBluff={vb?.get(c.hand)?.bluff ?? 0}
           eqVal={eqMatrix ? (eqMatrix.get(c.hand) ?? Number.NaN) : null}
+          ringHex={vb || eqMatrix ? null : highlightHex}
         />
       ))}
     </div>

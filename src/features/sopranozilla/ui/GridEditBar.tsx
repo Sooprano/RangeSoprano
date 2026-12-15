@@ -249,7 +249,8 @@ export function GridEditBar(p: Props) {
       {p.targetLabel && (
         <p className="mt-1 text-[11px] text-violet-700 dark:text-violet-300">
           Con «{p.targetLabel}» elegida, el pincel solo pinta sus combos, mano por mano. Para
-          cambiar toda «{p.targetLabel}» de una vez, usa el control violeta debajo del grid.
+          ver y cambiar el peso de cada mano o de toda «{p.targetLabel}», clic derecho en su fila
+          (ventana de la categoría).
         </p>
       )}
     </div>

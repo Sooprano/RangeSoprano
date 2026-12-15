@@ -1,0 +1,275 @@
+// One table row's weight, color and suits in a floating window (D151), like
+// the filter window of a range analyzer: its own 13×13 grid with only the
+// category's hands, each with its % and a bar, so the weight of every hand is
+// readable. The slider picks a weight; a click (or drag) on a hand gives that
+// weight to the hand's combos of the category, «Toda la categoría» to all of
+// them. Replaces the violet control under the grid (D113 / D124).
+
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { X } from 'lucide-react';
+import { cn } from '@/lib/cn';
+import type { HandNotation } from '@/types/poker';
+import { combos as fmtCombos, pct } from './format';
+import { RowSuitFilter } from './RowSuitFilter';
+import {
+  NO_COLOR_HEX,
+  ROW_COLOR_KEYS,
+  ROW_COLORS,
+  type RowColorKey,
+} from './rowColors';
+import type { PaintStroke } from './SzGrid';
+import type { CategoryWeightCell, SuitRule } from './viewModel';
+
+const CHIPS = [0, 25, 50, 75, 100] as const;
+
+type Props = {
+  label: string;
+  /** «qué % sigue en «Call»» / «peso en el rango preflop». */
+  meaning: string;
+  cells: CategoryWeightCell[];
+  /** Σ combos of the category and of the range it is part of. */
+  combos: number;
+  total: number;
+  /** Part of the category that continues (0..1; NaN in «rango de inicio»). */
+  follows: number;
+  color: RowColorKey | null;
+  onColor: (color: RowColorKey | null) => void;
+  /** The weight the row has now (starting value of the slider). */
+  initialWeight: number;
+  /** Gives `weight` to the hand's combos of the category (null = restore). */
+  onPaint: (hand: HandNotation, stroke: PaintStroke, weight: number) => void;
+  onStrokeStart: () => void;
+  /** The whole category at `weight`. */
+  onApplyAll: (weight: number) => void;
+  rule: SuitRule;
+  onRule: (rule: SuitRule) => void;
+  onClose: () => void;
+};
+
+function strokeOf(e: { button?: number; altKey: boolean }): PaintStroke {
+  if (e.button === 2) return 'remove';
+  return e.altKey ? 'restore' : 'paint';
+}
+
+export function CategoryWeightPanel({
+  label,
+  meaning,
+  cells,
+  combos,
+  total,
+  follows,
+  color,
+  onColor,
+  initialWeight,
+  onPaint,
+  onStrokeStart,
+  onApplyAll,
+  rule,
+  onRule,
+  onClose,
+}: Props) {
+  const [weight, setWeight] = useState(initialWeight);
+  const painting = useRef<PaintStroke | null>(null);
+  const hex = color ? ROW_COLORS[color].hex : NO_COLOR_HEX;
+
+  useEffect(() => {
+    const stop = () => {
+      painting.current = null;
+    };
+    window.addEventListener('pointerup', stop);
+    return () => window.removeEventListener('pointerup', stop);
+  }, []);
+
+  const handAt = (e: PointerEvent<HTMLDivElement>): HandNotation | null =>
+    (e.target as HTMLElement).closest<HTMLElement>('[data-cw-hand]')?.dataset.cwHand ?? null;
+  const inCat = new Set(cells.filter((c) => !Number.isNaN(c.weight)).map((c) => c.hand));
+
+  return (
+    <div className="p-3">
+      <div className="mb-2 flex items-start gap-2">
+        <span
+          aria-hidden
+          className="mt-1 h-3 w-3 shrink-0 rounded-sm"
+          style={{ backgroundColor: hex }}
+        />
+        <p className="min-w-0 flex-1 text-sm">
+          <span className="font-semibold text-content">{label}</span>
+          <span className="tabular-nums text-content-muted">
+            : {pct(total > 0 ? combos / total : 0)} ({fmtCombos(combos)} combos de{' '}
+            {fmtCombos(total)})
+          </span>
+          {!Number.isNaN(follows) && (
+            <span className="block text-xs text-content-muted">
+              Sigue <span className="tabular-nums text-content">{pct(follows)}</span> de la
+              categoría
+            </span>
+          )}
+        </p>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Cerrar"
+          className="rounded p-1 text-content-muted hover:bg-surface-hover hover:text-content"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      <div
+        role="group"
+        aria-label={`Manos de «${label}»`}
+        className="grid cursor-crosshair select-none gap-[2px]"
+        style={{ gridTemplateColumns: 'repeat(13, minmax(0, 1fr))' }}
+        onPointerDown={(e) => {
+          const hand = handAt(e);
+          if (!hand || !inCat.has(hand)) return;
+          const stroke = strokeOf(e);
+          painting.current = stroke;
+          onStrokeStart();
+          onPaint(hand, stroke, weight);
+        }}
+        onPointerOver={(e) => {
+          const hand = handAt(e);
+          if (hand && painting.current && inCat.has(hand)) onPaint(hand, painting.current, weight);
+        }}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        {cells.map((c) => {
+          const on = !Number.isNaN(c.weight);
+          const w = on ? Math.round(c.weight * 100) : 0;
+          return (
+            <div
+              key={c.hand}
+              data-cw-hand={c.hand}
+              title={
+                on
+                  ? `${c.hand}: ${w}% · ${fmtCombos(c.combos)} combos en «${label}»`
+                  : `${c.hand}: no está en «${label}»`
+              }
+              className={cn(
+                'relative flex aspect-square min-w-0 flex-col items-center justify-center rounded-[3px] pb-[3px] text-[9px] font-semibold leading-none sm:text-[10px]',
+                on ? 'text-white' : 'bg-cell-empty-offsuit text-content-muted opacity-25',
+              )}
+              style={on ? { backgroundColor: `${hex}${w > 0 ? 'cc' : '55'}` } : undefined}
+            >
+              <span className="pointer-events-none drop-shadow-[0_1px_1px_rgb(0_0_0/0.6)]">
+                {c.hand}
+              </span>
+              {on && (
+                <>
+                  <span className="pointer-events-none mt-[1px] text-[8px] font-medium tabular-nums drop-shadow-[0_1px_1px_rgb(0_0_0/0.6)]">
+                    {w}
+                  </span>
+                  {/* The weight as a bar: filled = continues, light = does not. */}
+                  <span
+                    aria-hidden
+                    className="pointer-events-none absolute inset-x-[2px] bottom-[2px] h-[3px] overflow-hidden rounded-full bg-white/70"
+                  >
+                    <span className="block h-full bg-slate-900" style={{ width: `${w}%` }} />
+                  </span>
+                </>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="mt-3 flex items-center gap-2">
+        <label htmlFor="sz-cat-weight" className="text-xs text-content-muted">
+          Peso
+        </label>
+        <input
+          id="sz-cat-weight"
+          type="range"
+          min={0}
+          max={100}
+          step={1}
+          value={weight}
+          onChange={(e) => setWeight(Number(e.target.value))}
+          className="flex-1"
+          style={{ accentColor: hex }}
+        />
+        <input
+          type="number"
+          min={0}
+          max={100}
+          value={weight}
+          onChange={(e) => {
+            const n = Number(e.target.value);
+            if (Number.isFinite(n)) setWeight(Math.max(0, Math.min(100, Math.round(n))));
+          }}
+          aria-label="Peso (0 a 100)"
+          className="w-14 rounded-md border border-border bg-surface px-1.5 py-0.5 text-right text-sm tabular-nums"
+        />
+      </div>
+      <div className="mt-1.5 flex flex-wrap items-center gap-1">
+        {CHIPS.map((c) => (
+          <button
+            key={c}
+            type="button"
+            onClick={() => setWeight(c)}
+            aria-pressed={weight === c}
+            className={cn(
+              'rounded-md border px-2 py-0.5 text-xs tabular-nums',
+              weight === c
+                ? 'border-content bg-surface-hover text-content'
+                : 'border-border text-content-muted hover:bg-surface-hover',
+            )}
+          >
+            {c}
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={() => onApplyAll(weight)}
+          className="ml-auto rounded-md border px-2 py-1 text-xs font-medium text-content hover:bg-surface-hover"
+          style={{ borderColor: hex }}
+        >
+          Toda la categoría al {weight}%
+        </button>
+      </div>
+      <p className="mt-1.5 text-[11px] text-content-muted">
+        Peso = {meaning}. Clic o arrastre en una mano: le pone el peso solo a sus combos de la
+        categoría · clic derecho: 0 · Alt+clic: restaurar.
+      </p>
+
+      <div className="mt-3 border-t border-border pt-2">
+        <p className="mb-1 text-xs text-content-muted">
+          Color de la fila (la ✓ y el círculo):
+        </p>
+        <div className="flex flex-wrap gap-1">
+          {ROW_COLOR_KEYS.map((k) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => onColor(k)}
+              aria-pressed={color === k}
+              title={ROW_COLORS[k].label}
+              aria-label={`Color ${ROW_COLORS[k].label}`}
+              className={cn(
+                'h-6 w-6 rounded-md border-2',
+                color === k ? 'border-content' : 'border-transparent',
+              )}
+              style={{ backgroundColor: ROW_COLORS[k].hex }}
+            />
+          ))}
+          <button
+            type="button"
+            onClick={() => onColor(null)}
+            aria-pressed={color === null}
+            className={cn(
+              'rounded-md border px-2 text-xs',
+              color === null
+                ? 'border-content text-content'
+                : 'border-border text-content-muted hover:bg-surface-hover',
+            )}
+          >
+            Sin color
+          </button>
+        </div>
+      </div>
+
+      <RowSuitFilter label={label} rule={rule} onApply={onRule} />
+    </div>
+  );
+}

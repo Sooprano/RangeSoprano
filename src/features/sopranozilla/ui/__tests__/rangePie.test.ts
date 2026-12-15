@@ -1,0 +1,126 @@
+// The range pie (D150): what continues by color + what folds, on the default
+// test hand's flop (K♥ 9♥ 4♣).
+
+import { beforeEach, describe, expect, it } from 'vitest';
+import { streetView, type ChainInput } from '../../engine/chain';
+import { fullActionRow, resolveRowWeights } from '../../engine/weights';
+import { makeFilterContext } from '../../engine/filterExpr';
+import { defaultStreetState } from '../../store/analyzerStore';
+import { ROW_COLORS_STORE_KEY, useRowColorsStore } from '../../store/rowColorsStore';
+import { rangePie } from '../rangePie';
+import { rowColorOf } from '../rowColors';
+import { categoryWeightCells } from '../viewModel';
+import { buildTestHand, DEFAULT_TEST_HAND } from '../testHand';
+
+const built = buildTestHand(DEFAULT_TEST_HAND);
+if (!built.ok) throw new Error('default test hand must build');
+
+function input(): ChainInput {
+  return {
+    hand: built.ok ? built.hand : (undefined as never),
+    villainPreflop: built.ok ? built.villain : (undefined as never),
+    streets: {
+      flop: defaultStreetState('flop'),
+      turn: defaultStreetState('turn'),
+      river: defaultStreetState('river'),
+    },
+    filters: [],
+  };
+}
+
+const view = streetView(input(), 'flop')!;
+const ctx = { filters: [], filterCtx: makeFilterContext(view.board, []) };
+const contOf = (row: ReturnType<typeof fullActionRow>) => {
+  const f = resolveRowWeights(view.classes, row, ctx);
+  return view.start.map((w, i) => w * (f[i] ?? 0));
+};
+const sliceOf = (pie: ReturnType<typeof rangePie>, hand: string) =>
+  [...pie.hands].filter(([, m]) => (m.get(hand) ?? 0) > 0).map(([k]) => k);
+
+describe('range pie (D150)', () => {
+  it('«Todo ✓ 100»: everything continues, nothing folds, slices add up to the range', () => {
+    const row = fullActionRow();
+    const pie = rangePie(view, contOf(row), row, view.start, [], {});
+    expect(pie.slices.some((s) => s.key === 'fold')).toBe(false);
+    const sum = pie.slices.reduce((a, s) => a + s.combos, 0);
+    expect(sum).toBeCloseTo(pie.total, 9);
+    expect(pie.slices.reduce((a, s) => a + s.share, 0)).toBeCloseTo(1, 9);
+  });
+
+  it('colors by the strongest row the combo belongs to, not by the row that decided', () => {
+    const row = fullActionRow();
+    const pie = rangePie(view, contOf(row), row, view.start, [], {});
+    // K♥ 9♥ 4♣: KQo = top pair (green); 99 = set (blue).
+    expect(sliceOf(pie, 'KQo')).toEqual(['green']);
+    expect(sliceOf(pie, '99')).toEqual(['blue']);
+    // QJs: the hearts combo is FD + gutshot (blue); the others are a gutshot
+    // with nothing — they continue through «Nada» but show as orange.
+    expect(sliceOf(pie, 'QJs').sort()).toEqual(['blue', 'orange']);
+  });
+
+  it('what does not continue is fold; a ✗ row gives no color', () => {
+    const row = fullActionRow();
+    row.cats['top-pair'] = { s: 'exclude', w: 100 };
+    const pie = rangePie(view, contOf(row), row, view.start, [], {});
+    expect(sliceOf(pie, 'KQo')).toContain('fold');
+    expect(pie.hands.get('green')?.get('KQo') ?? 0).toBe(0);
+    expect(pie.slices.at(-1)!.key).toBe('fold');
+  });
+
+  it('a row with half the weight: half of its hands fold', () => {
+    const row = fullActionRow();
+    row.cats['top-pair'] = { s: 'follow', w: 50 };
+    const pie = rangePie(view, contOf(row), row, view.start, [], {});
+    // KQo has no draw on K♥9♥4♣ except the K♥/Q♥ backdoors (no color).
+    expect(pie.hands.get('fold')?.get('KQo')).toBeCloseTo(0.5, 9);
+  });
+
+  it('the user color wins over the default', () => {
+    const row = fullActionRow();
+    const pie = rangePie(view, contOf(row), row, view.start, [], { 'cat:top-pair': 'sky' });
+    expect(sliceOf(pie, 'KQo')).toEqual(['sky']);
+    const none = rangePie(view, contOf(row), row, view.start, [], { 'cat:top-pair': null });
+    expect(sliceOf(none, 'KQo')).toEqual(['none']);
+  });
+});
+
+describe('row colors store', () => {
+  beforeEach(() => {
+    useRowColorsStore.getState().resetColors();
+  });
+
+  it('keeps only what differs from the default', () => {
+    const { setColor } = useRowColorsStore.getState();
+    setColor({ kind: 'cat', id: 'top-pair' }, 'sky');
+    expect(useRowColorsStore.getState().colors).toEqual({ 'cat:top-pair': 'sky' });
+    setColor({ kind: 'cat', id: 'top-pair' }, 'green');
+    expect(useRowColorsStore.getState().colors).toEqual({});
+    setColor({ kind: 'cat', id: 'gutshot-1' }, null);
+    expect(rowColorOf({ kind: 'cat', id: 'gutshot-1' }, useRowColorsStore.getState().colors)).toBe(
+      null,
+    );
+    expect(rowColorOf({ kind: 'cat', id: 'ace-high' }, {})).toBe(null);
+    expect(ROW_COLORS_STORE_KEY).toBe('range-soprano/sopranozilla-colors');
+  });
+});
+
+describe('category window cells (D151)', () => {
+  it('each hand of the category shows the part of it that continues', () => {
+    const row = fullActionRow();
+    const target = { kind: 'cat', id: 'top-pair' } as const;
+    // KQo top pair at 50: its cell reads 0.5; a hand outside the row is NaN.
+    row.cats['top-pair'] = { s: 'follow', w: 50 };
+    const cells = categoryWeightCells(view, contOf(row), view.start, target, []);
+    const kq = cells.find((c) => c.hand === 'KQo')!;
+    expect(kq.weight).toBeCloseTo(0.5, 9);
+    expect(kq.combos).toBeGreaterThan(0);
+    expect(cells.find((c) => c.hand === '22')!.weight).toBeNaN();
+  });
+
+  it('in «rango de inicio» it is the weight of the category combos in the range', () => {
+    const row = fullActionRow();
+    const target = { kind: 'cat', id: 'top-pair' } as const;
+    const cells = categoryWeightCells(view, contOf(row), view.start, target, [], true);
+    for (const c of cells) if (!Number.isNaN(c.weight)) expect(c.weight).toBeLessThanOrEqual(1);
+  });
+});
