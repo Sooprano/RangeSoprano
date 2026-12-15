@@ -157,7 +157,14 @@ export function CategoryWeightPanel({
               </span>
               {on && (
                 <>
-                  <span className="pointer-events-none mt-[1px] text-[8px] font-medium tabular-nums drop-shadow-[0_1px_1px_rgb(0_0_0/0.6)]">
+                  {/* D161: the weight in a dark pill, amber = follows, rose = 0 —
+                      readable on any row color. */}
+                  <span
+                    className={cn(
+                      'pointer-events-none mt-[1px] rounded-[3px] bg-slate-950/80 px-[3px] py-[1px] text-[8px] font-bold tabular-nums sm:text-[9px]',
+                      w > 0 ? 'text-amber-300' : 'text-rose-400',
+                    )}
+                  >
                     {w}
                   </span>
                   {/* The weight as a bar: filled = continues, light = does not. */}

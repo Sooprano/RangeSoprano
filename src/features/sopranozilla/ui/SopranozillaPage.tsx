@@ -994,16 +994,10 @@ export default function SopranozillaPage() {
   const catRule: SuitRule = catFresh?.rule ?? { kind: 'all' };
   const highlightLabel = targetLabel(highlightTarget);
 
-  // The category window (D151) follows the selected row: deselecting the row
-  // (or the builder taking over the grid) closes it.
-  const panelTarget =
-    weightPanel &&
-    !builder &&
-    selectedCategory &&
-    selectedCategory.kind === weightPanel.kind &&
-    selectedCategory.id === weightPanel.id
-      ? selectedCategory
-      : null;
+  // The category window (D151) follows the selected row — ↑ / ↓ move it to
+  // the next row (D160); deselecting the row (or the builder taking over the
+  // grid) closes it.
+  const panelTarget = weightPanel && !builder && selectedCategory ? selectedCategory : null;
   const panelCells =
     panelTarget && cont
       ? categoryWeightCells(
@@ -1027,28 +1021,33 @@ export default function SopranozillaPage() {
     setWeightPanel(t);
     setOpenHand(null);
   };
+  const closeWeights = () => {
+    setWeightPanel(null);
+    selectCategory(null);
+  };
+  /** D160: a click on a table row opens its window; on the open one, closes it. */
+  const clickRow = (t: RowTarget) => {
+    const same = panelTarget !== null && panelTarget.kind === t.kind && panelTarget.id === t.id;
+    if (same) closeWeights();
+    else openWeights(t);
+  };
 
   const streetName = { flop: 'flop', turn: 'turn', river: 'river' }[activeStreet];
   const startLabel = activeStreet === 'flop' ? 'Rango preflop' : `Rango al empezar el ${streetName}`;
 
-  // With a table row selected («Top pair») a stroke only touches that row's
-  // combos: a stray drag over other hands does nothing to them.
-  const limitTo = (h: HandNotation): ComboId[] | null => {
-    if (!selectedCategory) return null;
-    return targetCombos(view, selectedCategory, filters, h);
-  };
-  const blockedNotice = (h: HandNotation) =>
-    setNotice(
-      `${h} no tiene combos de «${selectedLabel}»: con esa fila elegida el pincel solo pinta sus combos. Tócala otra vez en la tabla para soltarla.`,
-    );
-
-  /** `w`: the weight to paint (default: the brush; the category window passes its own). */
-  const paintCell = (h: HandNotation, stroke: PaintStroke, w: number = brush) => {
-    const limited = limitTo(h);
-    if (limited && limited.length === 0) {
-      blockedNotice(h);
-      return;
-    }
+  /**
+   * `w`: the weight to paint (default: the brush; the category window passes
+   * its own). `only`: the category window paints only that row's combos of the
+   * hand; the big grid always paints the whole hand (D160).
+   */
+  const paintCell = (
+    h: HandNotation,
+    stroke: PaintStroke,
+    w: number = brush,
+    only: RowTarget | null = null,
+  ) => {
+    const limited = only ? targetCombos(view, only, filters, h) : null;
+    if (limited && limited.length === 0) return;
     if (editingStart) {
       if (stroke === 'restore') return;
       const weight = stroke === 'remove' ? 0 : w / 100;
@@ -1583,7 +1582,6 @@ export default function SopranozillaPage() {
               }}
               onImport={() => setIo('import')}
               onExport={() => setIo('export')}
-              targetLabel={selectedLabel}
               canUndo={undoDepth > 0}
               onUndo={undo}
               inverted={inverted}
@@ -1742,15 +1740,15 @@ export default function SopranozillaPage() {
                 className="mt-3 w-full rounded-xl border border-violet-400/60 bg-surface/40 px-3 py-2 text-left text-xs text-content-muted hover:bg-surface-hover"
               >
                 <span className="text-content">«{selectedLabel}»</span>: peso, color y palos de toda
-                la categoría → <span className="font-medium text-content">abrir</span> (o clic derecho
-                en la fila)
+                la categoría → <span className="font-medium text-content">abrir</span> (o clic en la
+                fila)
               </button>
             )}
             {panelTarget && panelCells && selectedLabel && (
               <FloatingPanel
                 hand="AA"
                 label={`Peso de «${selectedLabel}»`}
-                onClose={() => setWeightPanel(null)}
+                onClose={closeWeights}
                 className="w-[27rem]"
               >
                 <CategoryWeightPanel
@@ -1768,12 +1766,12 @@ export default function SopranozillaPage() {
                   color={rowColorOf(panelTarget, rowColors)}
                   onColor={(c) => useRowColorsStore.getState().setColor(panelTarget, c)}
                   initialWeight={catValue}
-                  onPaint={(h, stroke, w) => paintCell(h, stroke, w)}
+                  onPaint={(h, stroke, w) => paintCell(h, stroke, w, panelTarget)}
                   onStrokeStart={() => checkpoint()}
                   onApplyAll={(w) => editCategory({ w })}
                   rule={catRule}
                   onRule={(rule) => editCategory({ rule })}
-                  onClose={() => setWeightPanel(null)}
+                  onClose={closeWeights}
                 />
               </FloatingPanel>
             )}
@@ -1786,15 +1784,7 @@ export default function SopranozillaPage() {
               selected={selectedCategory}
               hovered={hoverCategory}
               onHover={setHoverCategory}
-              onSelect={(t) =>
-                selectCategory(
-                  selectedCategory &&
-                    selectedCategory.kind === t.kind &&
-                    selectedCategory.id === t.id
-                    ? null
-                    : t,
-                )
-              }
+              onSelect={clickRow}
               onToggle={toggle}
               unfiltered={unfiltered}
               header={rowBand}

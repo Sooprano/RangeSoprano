@@ -37,7 +37,6 @@ type Props = {
   onImport: () => void;
   onExport: () => void;
   /** The selected table row ("Top pair"): the brush is limited to it. */
-  targetLabel: string | null;
   canUndo: boolean;
   onUndo: () => void;
   /** «Inv» (D132): the grid shows what does NOT pass the row. */
@@ -276,13 +275,6 @@ export function GridEditBar(p: Props) {
             <span className="inline-block h-2 w-2 rounded-sm bg-rose-500" /> rojo
           </span>
           <span className="basis-full">{p.baseHint}</span>
-        </p>
-      )}
-      {p.targetLabel && (
-        <p className="mt-1 text-[11px] text-violet-700 dark:text-violet-300">
-          Con «{p.targetLabel}» elegida, el pincel solo pinta sus combos, mano por mano. Para
-          ver y cambiar el peso de cada mano o de toda «{p.targetLabel}», clic derecho en su fila
-          (ventana de la categoría).
         </p>
       )}
     </div>

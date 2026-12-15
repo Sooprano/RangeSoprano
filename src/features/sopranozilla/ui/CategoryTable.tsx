@@ -415,13 +415,13 @@ export function CategoryTable({ header, ...props }: Props) {
             ['X', '✗ en la fila seleccionada'],
             [
               'Clic / arrastre',
-              'Pintar con el peso del pincel (con una fila elegida, solo sus combos)',
+              'Pintar la mano entera con el peso del pincel',
             ],
             ['Clic derecho', 'Quitar la mano (peso 0)'],
             ['Alt + clic', 'Restaurar la mano (vuelve a lo que digan las filas)'],
             ['Shift + clic', 'Ver y editar los palos de la mano'],
             [
-              'Clic derecho en una fila',
+              'Clic en una fila (o clic derecho)',
               'Ventana de la categoría: peso mano por mano o de toda la fila, color y palos',
             ],
             ['Ctrl + Z', 'Deshacer la última edición'],
