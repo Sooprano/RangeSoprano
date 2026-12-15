@@ -13,6 +13,7 @@
 
 | Hito | Hash |
 |---|---|
+| Fase 68 — Sopranozilla: grid filtrado de solo lectura con botón «Pintar» (`SzGrid viewOnly`, `paintOn` en la página, `GridEditBar`), definición bajo el grid (`Tip hover={false}`, `highlightDefinition`) y nota del «—» en Draws. D163–D165. | `d368a6c` → `0b5f64d` |
 | Fase 67b — Sopranozilla: peso de la ventana de la categoría en degradado rosa 0 → ámbar 50 → verde 100 (`weightColor` en `CategoryWeightPanel`). D162. | `1c23af7` → `43a8798` |
 | Fase 67 — Sopranozilla: clic en una categoría abre su ventana (`clickRow`/`closeWeights`, `paintCell(…, only)`; el grid grande pinta la mano entera) + peso en pastilla oscura en `CategoryWeightPanel`. D160–D161. | `71e0800` → `457ee13` |
 | Fase 66 — Sopranozilla: «Sin filtro» ≠ «Todo ✓ 100» (`ActionRowState.open`, `unfilteredActionRow`, `isAllMarkedRow`, `unfilterSelectedRow`; `open` en `savedStreets`) + pasos ① ② y cambio automático en `markRow` / `GridEditBar`. D158–D159. | `a834cc4` → `46a8c08` |
