@@ -409,6 +409,11 @@ type AnalyzerActions = {
   addRaiseSize: (multiple: number) => void;
   /** Edits a row state (✓/✗/weight) of the selected EV row. */
   setRowState: (target: RowTarget, patch: Partial<RowState>) => void;
+  /**
+   * ✓ / ✗ on a table row (click or F / X): toggles the mark. On an unfiltered
+   * EV row (D154) the first ✓ starts the filter: only that row follows.
+   */
+  markRow: (target: RowTarget, mark: 'follow' | 'exclude') => void;
   /** Brush on a 13×13 cell; null removes the override. */
   setClassOverride: (hand: HandNotation, weight: number | null) => void;
   /** 4×4 suit picker; null removes the override. */
@@ -482,6 +487,15 @@ export function sameActionRow(a: ActionRowState, b: ActionRowState): boolean {
     ]);
   };
   return norm(a) === norm(b);
+}
+
+/**
+ * D154: an EV row still at «Todo ✓ 100» with nothing else touched has no
+ * filter yet — the whole range follows. The table draws its ✓ faint, and the
+ * first ✓ the user clicks starts the filter from that row.
+ */
+export function isUnfilteredRow(row: ActionRowState): boolean {
+  return sameActionRow(row, fullActionRow());
 }
 
 function clampPct(x: number): number {
@@ -690,6 +704,23 @@ export const useAnalyzerStore = create<AnalyzerStore>()((set, get) => {
         const prev = row.custom[target.id] ?? { s: null, w: 100 };
         const next: RowState = { ...prev, ...patch, w: clampPct(patch.w ?? prev.w) };
         return { ...row, custom: { ...row.custom, [target.id]: next } };
+      }),
+
+    markRow: (target, mark) =>
+      updateSelectedRow((row) => {
+        const map = target.kind === 'cat' ? row.cats : row.custom;
+        const prev = (map as Record<string, RowState | undefined>)[target.id];
+        if (mark === 'follow' && isUnfilteredRow(row)) {
+          const start = emptyActionRow();
+          const state: RowState = { s: 'follow', w: 100 };
+          return target.kind === 'cat'
+            ? { ...start, cats: { [target.id]: state } }
+            : { ...start, custom: { [target.id]: state } };
+        }
+        const next: RowState = { w: prev?.w ?? 100, s: prev?.s === mark ? null : mark };
+        return target.kind === 'cat'
+          ? { ...row, cats: { ...row.cats, [target.id]: next } }
+          : { ...row, custom: { ...row.custom, [target.id]: next } };
       }),
 
     setClassOverride: (hand, weight) =>

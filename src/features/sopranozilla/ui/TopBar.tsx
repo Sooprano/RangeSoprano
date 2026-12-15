@@ -1,6 +1,7 @@
 // Top bar (§10.1): Hero / villain cards with equity at the start of the
-// street, the street tabs (each says which played row feeds it, D37), the
-// board with the new card highlighted, and the pot.
+// street and the street tabs (each says which played row feeds it, D37). The
+// board and the pot live only in the strip above the grid (D155), which stays
+// in view while scrolling.
 
 import type { ReactNode } from 'react';
 import { Pencil } from 'lucide-react';
@@ -9,7 +10,7 @@ import { cn } from '@/lib/cn';
 import { fromCardId, type CardId } from '../engine/cards';
 import { STREETS, type ActionRow } from '../engine/chain';
 import type { Street } from '../engine/equity';
-import { bb, combos, pct } from './format';
+import { combos, pct } from './format';
 import { StreetEquityTable, type StreetEquityRow } from './StreetEquityTable';
 
 const STREET_LABEL: Record<Street, string> = { flop: 'Flop', turn: 'Turn', river: 'River' };
@@ -27,11 +28,9 @@ type Props = {
   hero: readonly CardId[];
   heroPosition: string | undefined;
   villainPosition: string | undefined;
-  board: readonly CardId[];
   street: Street;
   tabs: StreetTab[];
   onStreet: (street: Street) => void;
-  pot: number | undefined;
   rangeCombos: number;
   heroEq: number;
   progress: { done: number; total: number } | null;
@@ -67,29 +66,12 @@ function EditableCards({
   );
 }
 
-function Cards({
-  cards,
-  highlightLast = false,
-}: {
-  cards: readonly CardId[];
-  highlightLast?: boolean;
-}) {
+function Cards({ cards }: { cards: readonly CardId[] }) {
   return (
     <div className="flex items-center gap-1.5">
-      {cards.map((id, i) => {
+      {cards.map((id) => {
         const c = fromCardId(id);
-        const isNew = highlightLast && i === cards.length - 1 && cards.length > 3;
-        return (
-          <div
-            key={id}
-            className={cn(
-              'rounded-lg',
-              isNew && 'ring-2 ring-amber-400 ring-offset-2 ring-offset-bg',
-            )}
-          >
-            <CardFace rank={c.rank} suit={c.suit} />
-          </div>
-        );
+        return <CardFace key={id} rank={c.rank} suit={c.suit} />;
       })}
     </div>
   );
@@ -106,6 +88,11 @@ export function TopBar(p: Props) {
           <p className="font-semibold">Hero{p.heroPosition ? ` · ${p.heroPosition}` : ''}</p>
           <p className="text-content-muted">
             Equity: <span className="tabular-nums text-content">{pct(p.heroEq)}</span>
+            {p.progress && (
+              <span role="status" className="ml-1 text-xs">
+                (calculando… {p.progress.done}/{p.progress.total})
+              </span>
+            )}
           </p>
           <p className="text-content-muted">
             vs Villano{p.villainPosition ? ` (${p.villainPosition})` : ''}:{' '}
@@ -140,19 +127,6 @@ export function TopBar(p: Props) {
               </span>
             </button>
           ))}
-        </div>
-        <div className="flex flex-wrap items-center gap-4">
-          <EditableCards onEdit={p.onEditCards} label="Board">
-            <Cards cards={p.board} highlightLast />
-          </EditableCards>
-          <p className="text-sm text-content-muted">
-            Bote: <span className="tabular-nums text-content">{bb(p.pot)}</span>
-          </p>
-          {p.progress && (
-            <p role="status" className="text-xs text-content-muted">
-              Calculando equity… {p.progress.done}/{p.progress.total}
-            </p>
-          )}
         </div>
       </div>
 

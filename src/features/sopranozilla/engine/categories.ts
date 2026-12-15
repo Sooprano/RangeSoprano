@@ -134,9 +134,9 @@ export type CategoryInfo = { label: string; definition: string };
 
 export const CATEGORY_INFO: Record<CategoryId, CategoryInfo> = {
   'sf-quads': {
-    label: 'Escalera de color / póker',
+    label: 'Straight flush / quads',
     definition:
-      'Escalera de color o póker en el que participa al menos una carta propia. Un póker del board con tu kicker no cuenta.',
+      'Escalera de color (straight flush) o póker (quads) en el que participa al menos una carta propia. Un póker del board con tu kicker no cuenta.',
   },
   'full-house': {
     label: 'Full house',
@@ -144,27 +144,27 @@ export const CATEGORY_INFO: Record<CategoryId, CategoryInfo> = {
       'Full house en el que una carta propia es parte del trío o de la pareja. Ej.: board K-K-7 y tienes 7-x, o board K-K-7-7 y tienes K-x.',
   },
   flush: {
-    label: 'Color',
+    label: 'Flush',
     definition:
-      'Color en el que al menos una carta propia está entre las 5 que juegan. Atributo: nut-rank de tu carta más alta del palo.',
+      'Color (flush) en el que al menos una carta propia está entre las 5 que juegan. Atributo: nut-rank de tu carta más alta del palo.',
   },
   straight: {
-    label: 'Escalera',
+    label: 'Straight',
     definition:
-      'Escalera que usa al menos una carta propia que no está en el board. Atributo: usa 1 o 2 cartas propias.',
+      'Escalera (straight) que usa al menos una carta propia que no está en el board. Atributo: usa 1 o 2 cartas propias.',
   },
   set: {
     label: 'Set',
     definition: 'Pocket pair más una carta del board de ese rango.',
   },
   trips: {
-    label: 'Trío',
-    definition: 'Una carta propia más un board pareado de ese rango.',
+    label: 'Trips',
+    definition: 'Trío: una carta propia más un board pareado de ese rango.',
   },
   'two-pair': {
-    label: 'Doble pareja',
+    label: 'Two pair',
     definition:
-      'Cada carta propia empareja un rango distinto del board. Atributo: top two / top + otra / dos de abajo. Una carta que empareja en un board ya pareado no es doble pareja: se clasifica como par según su posición.',
+      'Doble pareja: cada carta propia empareja un rango distinto del board. Atributo: top two / top + otra / dos de abajo. Una carta que empareja en un board ya pareado no es doble pareja: se clasifica como par según su posición.',
   },
   overpair: {
     label: 'Overpair',
@@ -207,9 +207,9 @@ export const CATEGORY_INFO: Record<CategoryId, CategoryInfo> = {
     definition: 'Sin mano hecha, con un K y sin As.',
   },
   nothing: {
-    label: 'Nada',
+    label: 'No made hand',
     definition:
-      'Sin mano hecha y sin As ni K. En el river, un combo cuyas cartas no mejoran lo que ya da el board también es "sin hecho" (A-high, K-high o Nada según sus cartas).',
+      'Sin mano hecha y sin As ni K. En el river, un combo cuyas cartas no mejoran lo que ya da el board también es "sin hecho" (A-high, K-high o No made hand según sus cartas).',
   },
   'two-overcards': {
     label: 'Dos overcards',
@@ -284,15 +284,15 @@ export const CATEGORY_INFO: Record<CategoryId, CategoryInfo> = {
     definition: 'Flush draw más gutshot.',
   },
   'fd-pair': {
-    label: 'FD + par',
+    label: 'FD + pair',
     definition: 'Flush draw más una pareja (overpair, top/middle/weak pair o pocket pair).',
   },
   'oesd-pair': {
-    label: 'OESD + par',
+    label: 'OESD + pair',
     definition: 'OESD o double gutshot más una pareja.',
   },
   'gutshot-pair': {
-    label: 'Gutshot + par',
+    label: 'Gutshot + pair',
     definition: 'Gutshot más una pareja.',
   },
   'fd-overcards': {
@@ -311,7 +311,7 @@ export const CATEGORY_INFO: Record<CategoryId, CategoryInfo> = {
   },
   'any-fd': { label: 'Flush draw', definition: 'FD de 1 o 2 cartas.' },
   'any-straight-draw': {
-    label: 'Proyecto de escalera',
+    label: 'Straight draw',
     definition: 'OESD, double gutshot o gutshot.',
   },
   'any-bdfd': { label: 'BDFD', definition: 'BDFD de 1 o 2 cartas.' },
@@ -320,5 +320,5 @@ export const CATEGORY_INFO: Record<CategoryId, CategoryInfo> = {
     definition: 'Overpair, top/middle/weak pair o cualquier pocket pair por posición.',
   },
   'pair-or-better': { label: 'Par o mejor', definition: 'Cualquier mano hecha.' },
-  'no-made': { label: 'Sin hecho', definition: 'Ninguna mano hecha.' },
+  'no-made': { label: 'Sin hecho', definition: 'Ninguna mano hecha (A-high, K-high o No made hand).' },
 };

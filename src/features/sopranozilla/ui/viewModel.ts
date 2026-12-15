@@ -285,8 +285,8 @@ export function tableModel(
   const ids = rowsForStreet(view.street);
   const cat = (id: CategoryId): RowTarget => ({ kind: 'cat', id });
   const groups: TableGroup[] = [
-    { id: 'made', label: 'Manos hechas', rows: ids.made.map((c) => build(cat(c))) },
-    { id: 'draws', label: 'Proyectos', rows: ids.draws.map((c) => build(cat(c))) },
+    { id: 'made', label: 'Made hands', rows: ids.made.map((c) => build(cat(c))) },
+    { id: 'draws', label: 'Draws', rows: ids.draws.map((c) => build(cat(c))) },
     { id: 'combo', label: 'Combo draws', rows: ids.combo.map((c) => build(cat(c))) },
     {
       id: 'custom',

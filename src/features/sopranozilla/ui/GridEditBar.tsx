@@ -5,10 +5,20 @@
 // that row's combos; the whole row at once is the violet control under the
 // grid (one job per control: the double click on these weights was dropped).
 
-import { ArrowLeftRight, Download, Grid3x3, Paintbrush, Scale, Undo2, Upload } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  CircleHelp,
+  Download,
+  Grid3x3,
+  Paintbrush,
+  Scale,
+  Undo2,
+  Upload,
+} from 'lucide-react';
 import { cn } from '@/lib/cn';
 import type { Street } from '../engine/equity';
 import type { GridTarget } from '../store/analyzerStore';
+import { Tip } from './Tip';
 
 const CHIPS = [0, 25, 50, 75, 100] as const;
 const STREET_LABEL: Record<Street, string> = { flop: 'flop', turn: 'turn', river: 'river' };
@@ -145,25 +155,28 @@ export function GridEditBar(p: Props) {
             onClick={p.onUndo}
             disabled={!p.canUndo}
             title="Deshacer la última edición (Ctrl+Z)"
-            className="flex items-center gap-1 rounded-md border border-border px-2 py-1 text-content-muted hover:bg-surface-hover hover:text-content disabled:opacity-40 disabled:hover:bg-transparent"
+            aria-label="Deshacer"
+            className="flex items-center gap-1 rounded-md border border-border p-1 text-content-muted hover:bg-surface-hover hover:text-content disabled:opacity-40 disabled:hover:bg-transparent"
           >
-            <Undo2 className="h-3.5 w-3.5" /> Deshacer
+            <Undo2 className="h-3.5 w-3.5" />
           </button>
           <button
             type="button"
             onClick={p.onImport}
-            title={`Pegar un rango para el ${STREET_LABEL[p.street]}`}
-            className="flex items-center gap-1 rounded-md border border-border px-2 py-1 text-content-muted hover:bg-surface-hover hover:text-content"
+            title={`Importar: pegar un rango para el ${STREET_LABEL[p.street]}`}
+            aria-label="Importar"
+            className="flex items-center gap-1 rounded-md border border-border p-1 text-content-muted hover:bg-surface-hover hover:text-content"
           >
-            <Upload className="h-3.5 w-3.5" /> Importar
+            <Upload className="h-3.5 w-3.5" />
           </button>
           <button
             type="button"
             onClick={p.onExport}
             title={`Exportar el rango del ${STREET_LABEL[p.street]}`}
-            className="flex items-center gap-1 rounded-md border border-border px-2 py-1 text-content-muted hover:bg-surface-hover hover:text-content"
+            aria-label="Exportar"
+            className="flex items-center gap-1 rounded-md border border-border p-1 text-content-muted hover:bg-surface-hover hover:text-content"
           >
-            <Download className="h-3.5 w-3.5" /> Exportar
+            <Download className="h-3.5 w-3.5" />
           </button>
         </span>
       </div>
@@ -197,6 +210,20 @@ export function GridEditBar(p: Props) {
         <span className="flex items-center gap-1 text-content-muted">
           <Paintbrush className="h-3.5 w-3.5 text-sky-500" />
           {p.target === 'row' ? 'Pincel (qué % de la mano sigue)' : 'Pincel (peso de la mano)'}
+          <Tip
+            text={`Clic o arrastre: pintar · Clic derecho: quitar${p.target === 'row' ? ' · Alt+clic: restaurar' : ''} · Shift+clic: ver palos`}
+          >
+            {(describedBy) => (
+              <span
+                tabIndex={0}
+                aria-describedby={describedBy}
+                aria-label="Cómo se usa el pincel"
+                className="rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-light"
+              >
+                <CircleHelp className="h-3.5 w-3.5" />
+              </span>
+            )}
+          </Tip>
         </span>
         <input
           type="range"
@@ -228,10 +255,6 @@ export function GridEditBar(p: Props) {
           ))}
         </div>
       </div>
-      <p className="mt-1.5 text-[11px] text-content-muted">
-        Clic o arrastre: pintar · Clic derecho: quitar
-        {p.target === 'row' && ' · Alt+clic: restaurar'} · Shift+clic: ver palos
-      </p>
       {p.target === 'row' && p.baseHint && (
         <p className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] text-content-muted">
           <span className="inline-flex items-center gap-1">

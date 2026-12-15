@@ -28,6 +28,7 @@ import { FilterBuilder } from './FilterBuilder';
 import { useAnalyzerShortcuts } from './shortcuts';
 import {
   CALL_ROW_ID,
+  isUnfilteredRow,
   raiseRowId as raiseRowIdOf,
   reraiseRowId,
   useAnalyzerStore,
@@ -150,13 +151,17 @@ function loadDefaultTestHand(load: (h: AnalyzerHandInput, v: ComboWeights) => vo
 }
 
 /** Preset band: where the selected row's initial state came from. */
-function presetText(st: AnalyzerStreetState): string {
+function presetText(st: AnalyzerStreetState, unfiltered: boolean): string {
   // A re-raise all-in row starts empty (D133).
   if (st.actionRows.find((r) => r.id === st.selectedRow)?.kind === 'reraise') {
     return 'empieza vacía: marca qué manos van all-in sobre tu raise';
   }
-  // Presets off for now (not calibrated): every row starts at 100.
-  if (!PRESETS_ENABLED) return 'empieza con todo ✓ 100 (sin presets por ahora)';
+  // Presets off for now (not calibrated): every row starts unfiltered (D154).
+  if (!PRESETS_ENABLED) {
+    return unfiltered
+      ? 'sin filtro: sigue todo el rango. Marca ✓ lo que sigue.'
+      : 'filtrada a mano';
+  }
   const ref = st.presetRefs[st.selectedRow];
   if (!ref) return 'sin preset para esta acción (Todo ✓ 100)';
   if (ref.kind === 'check') return 'preset «Check»: rango completo';
@@ -199,7 +204,7 @@ export default function SopranozillaPage() {
   const setMode = useAnalyzerStore((s) => s.setMode);
   const setVillainBet = useAnalyzerStore((s) => s.setVillainBet);
   const addRaiseSize = useAnalyzerStore((s) => s.addRaiseSize);
-  const setRowState = useAnalyzerStore((s) => s.setRowState);
+  const markRow = useAnalyzerStore((s) => s.markRow);
   const setClassOverride = useAnalyzerStore((s) => s.setClassOverride);
   const setComboOverrides = useAnalyzerStore((s) => s.setComboOverrides);
   const resetSelectedRow = useAnalyzerStore((s) => s.resetSelectedRow);
@@ -1150,10 +1155,76 @@ export default function SopranozillaPage() {
   const playedLabel = st.actionRows.find((r) => r.id === st.playedRow)?.label ?? '';
   const hoveredCell = hovered ? cells.find((c) => c.hand === hovered) : undefined;
 
+  const unfiltered = editedRow ? isUnfilteredRow(editedRow) : false;
+  const bandBtn =
+    'flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-[11px] hover:bg-surface-hover';
+  // What the table edits and its reset buttons (was a full-width band above the grid).
+  const rowBand = (
+    <div className="mb-2 flex flex-wrap items-center gap-1.5 border-b border-border pb-2 text-xs">
+      <p className="min-w-0 flex-1 text-content-muted">
+        <span className="font-medium text-content">«{actionLabel}»</span> ·{' '}
+        {presetText(st, unfiltered)}
+        {st.recordedRow === st.selectedRow && (
+          <span className="text-content">
+            {' '}
+            · detectado en la mano
+            {st.recordedResponse && ` (${RESPONSE_TEXT[st.mode][st.recordedResponse]})`}
+          </span>
+        )}
+        {PRESETS_ENABLED && editedRow?.edited && (
+          <span className="ml-2 rounded bg-amber-500/20 px-1.5 py-px text-[11px] font-medium text-amber-700 dark:text-amber-300">
+            editado
+          </span>
+        )}
+        {st.selectedRow !== st.playedRow &&
+          activeStreet !== 'river' &&
+          !st.selectedRow.startsWith('reraise-') && (
+          <span role="note" className="mt-1 block text-sky-700 dark:text-sky-300">
+            No es la fila jugada: la siguiente calle usa «{playedLabel}». Para que use esta, toca
+            «Marcar como jugada».
+          </span>
+        )}
+      </p>
+      {PRESETS_ENABLED && (
+        <button
+          type="button"
+          onClick={() => {
+            checkpoint();
+            resetSelectedRow();
+          }}
+          className={bandBtn}
+        >
+          <RotateCcw className="h-3 w-3" /> Restablecer preset
+        </button>
+      )}
+      <button
+        type="button"
+        title="Quita el filtro: sigue todo el rango"
+        onClick={() => {
+          checkpoint();
+          fillSelectedRow();
+        }}
+        className={bandBtn}
+      >
+        <CheckCheck className="h-3 w-3" /> Todo ✓ 100
+      </button>
+      <button
+        type="button"
+        title="Nada sigue: marca ✓ solo lo que quieras"
+        onClick={() => {
+          checkpoint();
+          clearSelectedRow();
+        }}
+        className={bandBtn}
+      >
+        <Eraser className="h-3 w-3" /> Vaciar
+      </button>
+    </div>
+  );
+
   const toggle = (target: RowTarget, mark: 'follow' | 'exclude') => {
-    const current =
-      target.kind === 'cat' ? editedRow.cats[target.id]?.s : editedRow.custom[target.id]?.s;
-    setRowState(target, { s: current === mark ? null : mark });
+    checkpoint();
+    markRow(target, mark);
   };
 
   const evPanel = (
@@ -1386,11 +1457,9 @@ export default function SopranozillaPage() {
         hero={hand.hero}
         heroPosition={hand.heroPosition}
         villainPosition={hand.villainPosition}
-        board={view.board}
         street={activeStreet}
         tabs={tabs}
         onStreet={setActiveStreet}
-        pot={hand.pots?.[activeStreet]}
         rangeCombos={sum(view.start)}
         heroEq={heroEq}
         progress={eq.progress}
@@ -1398,61 +1467,6 @@ export default function SopranozillaPage() {
         onEditCards={() => setEditCardsOpen(true)}
       />
 
-      <section className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface/40 px-3 py-2 text-sm">
-        <p className="min-w-0 flex-1 text-content-muted">
-          Fila <span className="font-medium text-content">«{actionLabel}»</span> → {presetText(st)}
-          {st.recordedRow === st.selectedRow && (
-            <span className="text-content">
-              {' '}
-              · detectado en la mano
-              {st.recordedResponse && ` (${RESPONSE_TEXT[st.mode][st.recordedResponse]})`}
-            </span>
-          )}
-          {editedRow.edited && (
-            <span className="ml-2 rounded bg-amber-500/20 px-1.5 py-px text-[11px] font-medium text-amber-700 dark:text-amber-300">
-              editado
-            </span>
-          )}
-          {st.selectedRow !== st.playedRow &&
-            activeStreet !== 'river' &&
-            !st.selectedRow.startsWith('reraise-') && (
-            <span role="note" className="mt-1 block text-xs text-sky-700 dark:text-sky-300">
-              No es la fila jugada: la siguiente calle usa «{playedLabel}». Para que use esta, toca
-              «Marcar como jugada».
-            </span>
-          )}
-        </p>
-        <button
-          type="button"
-          onClick={() => {
-            checkpoint();
-            resetSelectedRow();
-          }}
-          className="flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs hover:bg-surface-hover"
-        >
-          <RotateCcw className="h-3.5 w-3.5" /> Restablecer preset
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            checkpoint();
-            fillSelectedRow();
-          }}
-          className="flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs hover:bg-surface-hover"
-        >
-          <CheckCheck className="h-3.5 w-3.5" /> Todo ✓ 100
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            checkpoint();
-            clearSelectedRow();
-          }}
-          className="flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs hover:bg-surface-hover"
-        >
-          <Eraser className="h-3.5 w-3.5" /> Vaciar (manual)
-        </button>
-      </section>
 
       {builder && (
         <FilterBuilder
@@ -1716,6 +1730,8 @@ export default function SopranozillaPage() {
                 )
               }
               onToggle={toggle}
+              unfiltered={unfiltered}
+              header={rowBand}
               equityPending={eq.progress !== null || eq.table === null}
               compact={layout !== 'narrow'}
               colorOf={(t) => rowColorOf(t, rowColors)}

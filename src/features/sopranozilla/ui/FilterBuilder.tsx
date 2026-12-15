@@ -186,8 +186,8 @@ const BASE_PALETTE: { label: string; items: PaletteItem[] }[] = [
       },
     ],
   },
-  { label: 'Manos hechas', items: MADE_CATEGORIES.map(catItem) },
-  { label: 'Proyectos', items: DRAW_CATEGORIES.map(catItem) },
+  { label: 'Made hands', items: MADE_CATEGORIES.map(catItem) },
+  { label: 'Draws', items: DRAW_CATEGORIES.map(catItem) },
   { label: 'Combo draws', items: COMBO_DRAW_CATEGORIES.map(catItem) },
   { label: 'Agrupados', items: AGGREGATE_CATEGORIES.map(catItem) },
   {

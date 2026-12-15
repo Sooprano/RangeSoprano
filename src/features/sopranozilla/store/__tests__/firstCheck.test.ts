@@ -1,0 +1,63 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { parseCards, type CardId } from '../../engine/cards';
+import { weightsFromHandRange } from '../../engine/combos';
+import { fullActionRow } from '../../engine/weights';
+import { isUnfilteredRow, resetAnalyzerStore, useAnalyzerStore } from '../analyzerStore';
+
+const store = () => useAnalyzerStore.getState();
+const edited = () => {
+  const st = store().streets[store().activeStreet];
+  return st.rows[st.selectedRow]!;
+};
+const TOP = { kind: 'cat', id: 'top-pair' } as const;
+const SET = { kind: 'cat', id: 'set' } as const;
+const NOTHING = { kind: 'cat', id: 'nothing' } as const;
+
+beforeEach(() => {
+  resetAnalyzerStore();
+  store().loadHand(
+    { hero: parseCards('AsKs') as [CardId, CardId], board: parseCards('Kh 9h 4c')! },
+    weightsFromHandRange('22+, AJs+, KQs, QJs, JTs, T9s, AQo+'),
+  );
+});
+
+describe('D154: the first ✓ starts the filter', () => {
+  it('a new EV row has no filter', () => {
+    expect(isUnfilteredRow(edited())).toBe(true);
+  });
+
+  it('✓ on an unfiltered row keeps only that row', () => {
+    store().markRow(TOP, 'follow');
+    expect(edited().cats).toEqual({ 'top-pair': { s: 'follow', w: 100 } });
+    expect(isUnfilteredRow(edited())).toBe(false);
+  });
+
+  it('after the first ✓, the next ones add rows and a second click removes them', () => {
+    store().markRow(TOP, 'follow');
+    store().markRow(SET, 'follow');
+    expect(edited().cats).toEqual({
+      'top-pair': { s: 'follow', w: 100 },
+      set: { s: 'follow', w: 100 },
+    });
+    store().markRow(SET, 'follow');
+    expect(edited().cats.set?.s).toBeNull();
+  });
+
+  it('✗ on an unfiltered row only drops that row (everything else still follows)', () => {
+    store().markRow(NOTHING, 'exclude');
+    expect(edited().cats).toEqual({ ...fullActionRow().cats, nothing: { s: 'exclude', w: 100 } });
+  });
+
+  it('«Todo ✓ 100» takes the row back to no filter', () => {
+    store().markRow(TOP, 'follow');
+    store().fillSelectedRow();
+    expect(isUnfilteredRow(edited())).toBe(true);
+  });
+
+  it('a painted hand is a filter: the next ✓ toggles as usual', () => {
+    store().setClassOverride('AA', 0);
+    expect(isUnfilteredRow(edited())).toBe(false);
+    store().markRow(TOP, 'follow');
+    expect(edited().cats['top-pair']?.s).toBeNull();
+  });
+});

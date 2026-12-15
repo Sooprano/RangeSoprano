@@ -50,6 +50,10 @@ type Props = {
   colorOf: (target: RowTarget) => RowColorKey | null;
   /** Right click on a row (or its sliders button): its weight window (D151). */
   onOpenWeights: (target: RowTarget) => void;
+  /** D154: the EV row has no filter yet — its ✓ are drawn faint and the first ✓ starts one. */
+  unfiltered: boolean;
+  /** What the edited EV row is and its buttons (the old preset band), above the table. */
+  header?: ReactNode;
 };
 
 /** Light colors take a dark check mark. */
@@ -86,7 +90,8 @@ function Row({
   compact = false,
   colorOf,
   onOpenWeights,
-}: { row: TableRow } & Omit<Props, 'model'>) {
+  unfiltered,
+}: { row: TableRow } & Omit<Props, 'model' | 'header'>) {
   const { label, definition } = labelOf(row.target, filters);
   const color = colorOf(row.target);
   const hex = color ? ROW_COLORS[color].hex : NO_COLOR_HEX;
@@ -94,6 +99,8 @@ function Row({
   const isHover = !isSel && sameTarget(hovered, row.target);
   const s = row.state?.s ?? null;
   const empty = row.combos <= 0;
+  /** ✓ that only says «no filter yet» (D154): outlined, not filled. */
+  const ghost = unfiltered && s === 'follow';
   return (
     <tr
       className={cn(
@@ -189,7 +196,7 @@ function Row({
       <td
         className={cn(
           'py-1 pr-2 text-right tabular-nums',
-          s !== 'follow' && 'text-content-disabled',
+          (s !== 'follow' || ghost) && 'text-content-disabled',
         )}
       >
         <span className="inline-flex items-center justify-end gap-1">
@@ -212,17 +219,30 @@ function Row({
           <button
             type="button"
             aria-pressed={s === 'follow'}
-            aria-label={`${label}: sigue`}
+            aria-label={ghost ? `${label}: sigue (sin filtro)` : `${label}: sigue`}
+            title={
+              ghost
+                ? `Sin filtro: sigue todo el rango. Clic: quedarte solo con «${label}» y marcar las demás que quieras.`
+                : undefined
+            }
             onClick={() => onToggle(row.target, 'follow')}
             className={cn(
               'rounded p-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-light',
-              s === 'follow'
-                ? DARK_MARK.has(color)
-                  ? 'text-slate-950'
-                  : 'text-white'
-                : 'text-content-muted hover:bg-surface-hover',
+              ghost
+                ? 'border hover:bg-surface-hover'
+                : s === 'follow'
+                  ? DARK_MARK.has(color)
+                    ? 'text-slate-950'
+                    : 'text-white'
+                  : 'text-content-muted hover:bg-surface-hover',
             )}
-            style={s === 'follow' ? { backgroundColor: hex } : undefined}
+            style={
+              ghost
+                ? { borderColor: `${hex}80`, color: `${hex}b3`, padding: 3 }
+                : s === 'follow'
+                  ? { backgroundColor: hex }
+                  : undefined
+            }
           >
             <Check className="h-3.5 w-3.5" />
           </button>
@@ -268,13 +288,14 @@ function IconButton({
   );
 }
 
-export function CategoryTable(props: Props) {
+export function CategoryTable({ header, ...props }: Props) {
   const { model, filterActions } = props;
   const fileRef = useRef<HTMLInputElement>(null);
   const toolBtn =
     'flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-[11px] font-normal normal-case tracking-normal text-content-muted hover:bg-surface-hover hover:text-content';
   return (
     <div className="rounded-xl border border-border bg-surface/40 p-3">
+      {header}
       <table className="w-full border-collapse text-sm">
         <thead>
           <tr className="text-[11px] uppercase tracking-wide text-content-muted">
@@ -374,7 +395,7 @@ export function CategoryTable(props: Props) {
           <li>Combo draws que lo incluyen: igual que los filtros personalizados.</li>
           <li>
             Su mano hecha y sus proyectos: el mayor peso entre las filas ✓. Un ✗ no anula un ✓ (ej.:
-            “Nada ✗” + “BDFD ✓ 40” = 40). Si ninguna fila ✓ lo incluye, 0.
+            “No made hand ✗” + “BDFD ✓ 40” = 40). Si ninguna fila ✓ lo incluye, 0.
           </li>
         </ol>
         <p className="mt-2">

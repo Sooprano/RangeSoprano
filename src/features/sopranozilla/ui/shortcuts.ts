@@ -101,10 +101,8 @@ export function useAnalyzerShortcuts(
           break;
         case 'mark': {
           if (!sel) return;
-          const st = s.streets[s.activeStreet];
-          const row = st.rows[st.selectedRow];
-          const cur = sel.kind === 'cat' ? row?.cats[sel.id]?.s : row?.custom[sel.id]?.s;
-          s.setRowState(sel, { s: cur === action.mark ? null : action.mark });
+          s.checkpoint();
+          s.markRow(sel, action.mark);
           break;
         }
         case 'street': {
