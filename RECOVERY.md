@@ -13,6 +13,8 @@
 
 | Hito | Hash |
 |---|---|
+| Fase 63a — Sopranozilla: «BDFD 1 carta» → alta / baja (`classify.ts`, `categories.ts`; `bdfd-1` como agregado; `migrateRow` en `savedStreets.ts`; presets reescritos). D149. | `b8a0a0e` → `3c8bcdc` |
+| Fase 63b — Sopranozilla: colores por fila (`ui/rowColors.ts`, `store/rowColorsStore.ts`), círculo del rango (`ui/rangePie.ts`, `RangePieChart`), ventana de la categoría (`CategoryWeightPanel`, `categoryWeightCells`; `WeightControl` borrado). D150–D151. | `3c8bcdc` → `c002b95` |
 | Fase 62g — Sopranozilla: `VbContext` + `vbLabels` en `ui/valueBluff.ts`, prop `context` y línea de apuesta de valor en `ValueBluffBar`, `vbContext` en la página (villain-bet / hero-bet / showdown). D146. | `9ceb9c2` → `52e7cde` |
 | Fase 62h — Sopranozilla: `maxBetPct` + `capBetSizes` en `store/analyzerStore.ts` (fila `bet-allin`; loadHand, «+ Tamaño», apuesta del villano y stack a mano). D147. | `b3a0a52` → `d7d31aa` |
 | Fase 62i — Sopranozilla: `store/savedStreets.ts` (schema + `handKey`), `restoreStreets` en el store, guardado con debounce + `pagehide` y restauración al recargar en `SopranozillaPage`. D148. | `947b862` → `88e6032` |
