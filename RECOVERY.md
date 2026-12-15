@@ -13,6 +13,7 @@
 
 | Hito | Hash |
 |---|---|
+| Fase 64 — Sopranozilla: familiaridad — fila sin filtro + primer ✓ filtra (`markRow`/`isUnfilteredRow` en `analyzerStore.ts`), banda del preset en la cabecera de `CategoryTable`, board fuera de `TopBar`, íconos en `GridEditBar`, nombres en inglés en `categories.ts`. D154–D156. | `ad4de30` → `d20428e` |
 | Fase 63a — Sopranozilla: «BDFD 1 carta» → alta / baja (`classify.ts`, `categories.ts`; `bdfd-1` como agregado; `migrateRow` en `savedStreets.ts`; presets reescritos). D149. | `b8a0a0e` → `3c8bcdc` |
 | Fase 63b — Sopranozilla: colores por fila (`ui/rowColors.ts`, `store/rowColorsStore.ts`), círculo del rango (`ui/rangePie.ts`, `RangePieChart`), ventana de la categoría (`CategoryWeightPanel`, `categoryWeightCells`; `WeightControl` borrado). D150–D151. | `3c8bcdc` → `c002b95` |
 | Fase 63c — Sopranozilla: ⚙ en la columna Peso de las filas con manos de peso propio (`TableRow.tweaked` en `tableModel`) + círculo de 180 px. D152. | `e585d5a` → `3c79d09` |
