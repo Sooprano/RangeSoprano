@@ -27,6 +27,7 @@ import { ACTIVE_PRESETS } from '../presets';
 import {
   emptyActionRow,
   fullActionRow,
+  unfilteredActionRow,
   type ActionRowState,
   type RowState,
 } from '../engine/weights';
@@ -205,7 +206,7 @@ function betPreset(
   const p = matchPreset(presets, street, action, size);
   return p
     ? { row: presetToActionRow(p), ref: { kind: 'preset', label: p.label } }
-    : { row: fullActionRow(), ref: { kind: 'none', action } };
+    : { row: unfilteredActionRow(), ref: { kind: 'none', action } };
 }
 
 /**
@@ -272,7 +273,7 @@ export function defaultStreetState(
     }
     if (r.kind === 'check') {
       // §12: the Check preset is the whole range.
-      rows[r.id] = fullActionRow();
+      rows[r.id] = unfilteredActionRow();
       presetRefs[r.id] = { kind: 'check' };
     } else if (r.kind === 'bet' && r.size !== undefined) {
       const action: PresetAction = villainRaised && r.id === recordedRow ? 'raise' : 'call';
@@ -281,7 +282,7 @@ export function defaultStreetState(
       presetRefs[r.id] = p.ref;
     } else {
       // Villain-mode rows have no presets yet.
-      rows[r.id] = fullActionRow();
+      rows[r.id] = unfilteredActionRow();
       presetRefs[r.id] = { kind: 'none', action: null };
     }
   }
@@ -412,6 +413,7 @@ type AnalyzerActions = {
   /**
    * ✓ / ✗ on a table row (click or F / X): toggles the mark. On an unfiltered
    * EV row (D154) the first ✓ starts the filter: only that row follows.
+   * Marking is filtering: the grid goes to «Lo que sigue» (D159).
    */
   markRow: (target: RowTarget, mark: 'follow' | 'exclude') => void;
   /** Brush on a 13×13 cell; null removes the override. */
@@ -429,8 +431,10 @@ type AnalyzerActions = {
   applyRowWeight: (target: RowTarget, w: number, combos: readonly ComboId[]) => void;
   /** "Restablecer preset". */
   resetSelectedRow: () => void;
-  /** "Todo ✓ 100": made rows at 100, everything else neutral (D53). */
+  /** "Todo ✓ 100": made rows at 100, everything else neutral (D53); solid ✓ (D158). */
   fillSelectedRow: () => void;
+  /** «Sin filtro» (D158): the same rows, faint ✓; the first ✓ starts the filter. */
+  unfilterSelectedRow: () => void;
   /** "Vaciar (manual)": every row neutral, no overrides. */
   clearSelectedRow: () => void;
   selectCategory: (target: RowTarget | null) => void;
@@ -490,12 +494,18 @@ export function sameActionRow(a: ActionRowState, b: ActionRowState): boolean {
 }
 
 /**
- * D154: an EV row still at «Todo ✓ 100» with nothing else touched has no
- * filter yet — the whole range follows. The table draws its ✓ faint, and the
- * first ✓ the user clicks starts the filter from that row.
+ * D154 / D158: an EV row with no filter yet («Sin filtro») — the whole range
+ * follows. The table draws its ✓ faint, and the first ✓ the user clicks
+ * starts the filter from that row. «Todo ✓ 100» is the same rows marked on
+ * purpose (`open` dropped): solid ✓, and a click takes that category out.
  */
 export function isUnfilteredRow(row: ActionRowState): boolean {
-  return sameActionRow(row, fullActionRow());
+  return row.open === true && sameActionRow(row, fullActionRow());
+}
+
+/** «Todo ✓ 100» marked on purpose (not «Sin filtro»). */
+export function isAllMarkedRow(row: ActionRowState): boolean {
+  return row.open !== true && sameActionRow(row, fullActionRow());
 }
 
 function clampPct(x: number): number {
@@ -524,12 +534,18 @@ let lastKey: string | null = null;
 
 export const useAnalyzerStore = create<AnalyzerStore>()((set, get) => {
   /** Replaces the selected EV row of the active street; `edited` = differs from its preset. */
-  const updateSelectedRow = (fn: (row: ActionRowState) => ActionRowState) => {
+  /** Any edit ends «Sin filtro» (D158) unless `keepOpen` (that button, «Restablecer»). */
+  const updateSelectedRow = (
+    fn: (row: ActionRowState) => ActionRowState,
+    keepOpen = false,
+  ) => {
     const { streets, activeStreet } = get();
     const st = streets[activeStreet];
     const current = st.rows[st.selectedRow];
     if (!current) return;
-    const next = fn(current);
+    const out = fn(current);
+    const { open, ...rest } = out;
+    const next: ActionRowState = keepOpen && open ? out : rest;
     const preset = st.presets[st.selectedRow];
     const edited = preset ? !sameActionRow(next, preset) : true;
     set({
@@ -672,7 +688,7 @@ export const useAnalyzerStore = create<AnalyzerStore>()((set, get) => {
       const ar = raiseRow(m);
       if (st.rows[ar.id]) return;
       const rr = reraiseRow(m);
-      const row = fullActionRow();
+      const row = unfilteredActionRow();
       const empty = emptyActionRow();
       const others = st.actionRows.filter((r) => r.kind !== 'raise' && r.kind !== 'reraise');
       const multiples = [
@@ -706,7 +722,8 @@ export const useAnalyzerStore = create<AnalyzerStore>()((set, get) => {
         return { ...row, custom: { ...row.custom, [target.id]: next } };
       }),
 
-    markRow: (target, mark) =>
+    markRow: (target, mark) => {
+      if (get().gridTarget === 'start') set({ gridTarget: 'row' });
       updateSelectedRow((row) => {
         const map = target.kind === 'cat' ? row.cats : row.custom;
         const prev = (map as Record<string, RowState | undefined>)[target.id];
@@ -721,7 +738,8 @@ export const useAnalyzerStore = create<AnalyzerStore>()((set, get) => {
         return target.kind === 'cat'
           ? { ...row, cats: { ...row.cats, [target.id]: next } }
           : { ...row, custom: { ...row.custom, [target.id]: next } };
-      }),
+      });
+    },
 
     setClassOverride: (hand, weight) =>
       updateSelectedRow((row) => {
@@ -774,10 +792,12 @@ export const useAnalyzerStore = create<AnalyzerStore>()((set, get) => {
     resetSelectedRow: () => {
       const { streets, activeStreet } = get();
       const preset = streets[activeStreet].presets[streets[activeStreet].selectedRow];
-      if (preset) updateSelectedRow(() => preset);
+      if (preset) updateSelectedRow(() => preset, true);
     },
 
     fillSelectedRow: () => updateSelectedRow(() => fullActionRow()),
+
+    unfilterSelectedRow: () => updateSelectedRow(() => unfilteredActionRow(), true),
 
     clearSelectedRow: () => updateSelectedRow(() => ({ ...emptyActionRow() })),
 

@@ -25,6 +25,7 @@ const zActionRowState = z
     classOverrides: z.record(z.string().max(4), z.number().min(0).max(100)),
     comboOverrides: z.record(zComboKey, z.number().min(0).max(100)),
     edited: z.boolean(),
+    open: z.literal(true).optional(),
   })
   .strict();
 const zActionRow = z

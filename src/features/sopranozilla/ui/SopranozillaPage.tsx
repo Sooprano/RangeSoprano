@@ -6,7 +6,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/lib/cn';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useShallow } from 'zustand/react/shallow';
-import { RotateCcw, CheckCheck, ClipboardPaste, Eraser, FlaskConical, Library } from 'lucide-react';
+import {
+  RotateCcw,
+  CheckCheck,
+  ClipboardPaste,
+  Eraser,
+  FilterX,
+  FlaskConical,
+  Library,
+} from 'lucide-react';
 import { useRangeStore } from '@/store/rangeStore';
 import { SAMPLE_RANGES } from '@/data/sampleRanges';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -28,6 +36,7 @@ import { FilterBuilder } from './FilterBuilder';
 import { useAnalyzerShortcuts } from './shortcuts';
 import {
   CALL_ROW_ID,
+  isAllMarkedRow,
   isUnfilteredRow,
   raiseRowId as raiseRowIdOf,
   reraiseRowId,
@@ -152,16 +161,16 @@ function loadDefaultTestHand(load: (h: AnalyzerHandInput, v: ComboWeights) => vo
 }
 
 /** Preset band: where the selected row's initial state came from. */
-function presetText(st: AnalyzerStreetState, unfiltered: boolean): string {
+function presetText(st: AnalyzerStreetState, unfiltered: boolean, allMarked: boolean): string {
   // A re-raise all-in row starts empty (D133).
   if (st.actionRows.find((r) => r.id === st.selectedRow)?.kind === 'reraise') {
     return 'empieza vacía: marca qué manos van all-in sobre tu raise';
   }
   // Presets off for now (not calibrated): every row starts unfiltered (D154).
   if (!PRESETS_ENABLED) {
-    return unfiltered
-      ? 'sin filtro: sigue todo el rango. Marca ✓ lo que sigue.'
-      : 'filtrada a mano';
+    if (unfiltered) return 'sin filtro: sigue todo el rango. Marca ✓ lo que sigue.';
+    if (allMarked) return 'todo ✓ 100: un clic en un ✓ saca esa categoría.';
+    return 'filtrada a mano';
   }
   const ref = st.presetRefs[st.selectedRow];
   if (!ref) return 'sin preset para esta acción (Todo ✓ 100)';
@@ -215,6 +224,7 @@ export default function SopranozillaPage() {
   const resetSelectedRow = useAnalyzerStore((s) => s.resetSelectedRow);
   const fillSelectedRow = useAnalyzerStore((s) => s.fillSelectedRow);
   const clearSelectedRow = useAnalyzerStore((s) => s.clearSelectedRow);
+  const unfilterSelectedRow = useAnalyzerStore((s) => s.unfilterSelectedRow);
   const selectCategory = useAnalyzerStore((s) => s.selectCategory);
   const setBrush = useAnalyzerStore((s) => s.setBrush);
   const setGridTarget = useAnalyzerStore((s) => s.setGridTarget);
@@ -228,6 +238,14 @@ export default function SopranozillaPage() {
   const [io, setIo] = useState<'import' | 'export' | null>(null);
   // Painting a hand that is not in the range only filters: say how to add it.
   const [notice, setNotice] = useState<string | null>(null);
+  // D159: a ✓ / ✗ while the grid edits the start range switches it to «Lo que
+  // sigue»; a short note under the switch says so.
+  const [switchedNote, setSwitchedNote] = useState(false);
+  useEffect(() => {
+    if (!switchedNote) return;
+    const t = setTimeout(() => setSwitchedNote(false), 6000);
+    return () => clearTimeout(t);
+  }, [switchedNote]);
 
   // Grid / import edits of the preflop range are saved with the hand (the
   // street edits are not, like every other street edit). Debounced: a drag
@@ -1161,6 +1179,7 @@ export default function SopranozillaPage() {
   const hoveredCell = hovered ? cells.find((c) => c.hand === hovered) : undefined;
 
   const unfiltered = editedRow ? isUnfilteredRow(editedRow) : false;
+  const allMarked = editedRow ? isAllMarkedRow(editedRow) : false;
   const bandBtn =
     'flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-[11px] hover:bg-surface-hover';
   // What the table edits and its reset buttons (was a full-width band above the grid).
@@ -1168,7 +1187,7 @@ export default function SopranozillaPage() {
     <div className="mb-2 flex flex-wrap items-center gap-1.5 border-b border-border pb-2 text-xs">
       <p className="min-w-0 flex-1 text-content-muted">
         <span className="font-medium text-content">«{actionLabel}»</span> ·{' '}
-        {presetText(st, unfiltered)}
+        {presetText(st, unfiltered, allMarked)}
         {st.recordedRow === st.selectedRow && (
           <span className="text-content">
             {' '}
@@ -1204,12 +1223,25 @@ export default function SopranozillaPage() {
       )}
       <button
         type="button"
-        title="Quita el filtro: sigue todo el rango"
+        aria-pressed={unfiltered}
+        title="Sin filtro: sigue todo el rango y el primer ✓ que marques deja solo esa categoría"
+        onClick={() => {
+          checkpoint();
+          unfilterSelectedRow();
+        }}
+        className={cn(bandBtn, unfiltered && 'border-accent bg-accent/15 text-content')}
+      >
+        <FilterX className="h-3 w-3" /> Sin filtro
+      </button>
+      <button
+        type="button"
+        aria-pressed={allMarked}
+        title="Marca todas las manos hechas al 100: un clic en un ✓ saca solo esa categoría"
         onClick={() => {
           checkpoint();
           fillSelectedRow();
         }}
-        className={bandBtn}
+        className={cn(bandBtn, allMarked && 'border-accent bg-accent/15 text-content')}
       >
         <CheckCheck className="h-3 w-3" /> Todo ✓ 100
       </button>
@@ -1229,6 +1261,7 @@ export default function SopranozillaPage() {
 
   const toggle = (target: RowTarget, mark: 'follow' | 'exclude') => {
     checkpoint();
+    if (editingStart) setSwitchedNote(true);
     markRow(target, mark);
   };
 
@@ -1534,7 +1567,9 @@ export default function SopranozillaPage() {
             <GridEditBar
               street={activeStreet}
               target={gridTarget}
+              switchedNote={switchedNote && !editingStart}
               onTarget={(t) => {
+                setSwitchedNote(false);
                 setGridTarget(t);
                 setNotice(null);
               }}

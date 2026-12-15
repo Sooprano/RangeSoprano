@@ -42,6 +42,12 @@ export type ActionRowState = {
   comboOverrides: Record<number, number>;
   /** Differs from its preset. */
   edited: boolean;
+  /**
+   * D158: no filter yet («Sin filtro»): the whole range follows, the ✓ are
+   * drawn faint and the first ✓ starts the filter. Any edit drops it; «Todo ✓
+   * 100» gives the same rows without it (solid ✓, a click takes one out).
+   */
+  open?: boolean;
 };
 
 export function emptyActionRow(): ActionRowState {
@@ -58,6 +64,11 @@ export function fullActionRow(): ActionRowState {
   const cats: Partial<Record<CategoryId, RowState>> = {};
   for (const c of MADE_CATEGORIES) cats[c] = { s: 'follow', w: 100 };
   return { cats, custom: {}, classOverrides: {}, comboOverrides: {}, edited: false };
+}
+
+/** «Sin filtro» (D158): «Todo ✓ 100» that has not been touched yet. */
+export function unfilteredActionRow(): ActionRowState {
+  return { ...fullActionRow(), open: true };
 }
 
 function toFactor(pct: number): number {

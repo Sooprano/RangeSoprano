@@ -56,24 +56,27 @@ type Props = {
   /** «Equity matrix» (D145): each hand colored by its equity vs Hero's hand. */
   eqMatrix: boolean;
   onToggleEqMatrix: () => void;
+  /** D159: a ✓ / ✗ just switched the grid from the start range to the filter. */
+  switchedNote?: boolean;
 };
 
 export function GridEditBar(p: Props) {
   const startLabel =
     p.street === 'flop' ? 'Rango preflop' : `Rango al empezar el ${STREET_LABEL[p.street]}`;
+  // D159: the two jobs read as steps — first the range, then the filter.
   const options: { value: GridTarget; label: string; title: string }[] = [
     {
-      value: 'row',
-      label: `Lo que sigue en «${p.rowLabel}»`,
-      title: 'Filtra qué parte del rango sigue después de esta acción. No agrega manos.',
-    },
-    {
       value: 'start',
-      label: startLabel,
+      label: `① ${startLabel}`,
       title:
         p.street === 'flop'
-          ? 'Agrega o quita manos del rango con el que el villano llega al flop.'
-          : `Agrega o quita manos del rango con el que el villano llega al ${STREET_LABEL[p.street]}.`,
+          ? 'Paso 1: arma el rango con el que el villano llega al flop (barra de %, botones o pintando).'
+          : `Paso 1: agrega o quita manos del rango con el que el villano llega al ${STREET_LABEL[p.street]}.`,
+    },
+    {
+      value: 'row',
+      label: `② Filtrar «${p.rowLabel}»`,
+      title: `Paso 2: qué parte del rango sigue después de «${p.rowLabel}» (lo que marcas ✓ en la tabla). No agrega manos. Marcar un ✓ te trae aquí solo.`,
     },
   ];
 
@@ -181,6 +184,12 @@ export function GridEditBar(p: Props) {
         </span>
       </div>
 
+      {p.switchedNote && (
+        <p role="status" className="mt-2 rounded-md bg-sky-500/10 px-2 py-1 text-sky-700 dark:text-sky-300">
+          Marcaste en la tabla: el grid pasó a <b>② Filtrar «{p.rowLabel}»</b>. Tu rango quedó
+          guardado; vuelve a ① para cambiarlo.
+        </p>
+      )}
       {p.target === 'row' && p.inverted && (
         <p
           role="note"

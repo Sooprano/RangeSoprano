@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { parseCards, type CardId } from '../../engine/cards';
 import { weightsFromHandRange } from '../../engine/combos';
 import { fullActionRow } from '../../engine/weights';
-import { isUnfilteredRow, resetAnalyzerStore, useAnalyzerStore } from '../analyzerStore';
+import {
+  isAllMarkedRow,
+  isUnfilteredRow,
+  resetAnalyzerStore,
+  useAnalyzerStore,
+} from '../analyzerStore';
 
 const store = () => useAnalyzerStore.getState();
 const edited = () => {
@@ -48,10 +53,27 @@ describe('D154: the first ✓ starts the filter', () => {
     expect(edited().cats).toEqual({ ...fullActionRow().cats, nothing: { s: 'exclude', w: 100 } });
   });
 
-  it('«Todo ✓ 100» takes the row back to no filter', () => {
+  it('«Sin filtro» takes the row back to no filter', () => {
+    store().markRow(TOP, 'follow');
+    store().unfilterSelectedRow();
+    expect(isUnfilteredRow(edited())).toBe(true);
+    store().markRow(SET, 'follow');
+    expect(edited().cats).toEqual({ set: { s: 'follow', w: 100 } });
+  });
+
+  it('D158: «Todo ✓ 100» marks on purpose — a ✓ click takes only that category out', () => {
     store().markRow(TOP, 'follow');
     store().fillSelectedRow();
-    expect(isUnfilteredRow(edited())).toBe(true);
+    expect(isUnfilteredRow(edited())).toBe(false);
+    expect(isAllMarkedRow(edited())).toBe(true);
+    store().markRow(TOP, 'follow');
+    expect(edited().cats).toEqual({ ...fullActionRow().cats, 'top-pair': { s: null, w: 100 } });
+  });
+
+  it('D159: marking while the grid edits the start range switches it to the filter', () => {
+    store().setGridTarget('start');
+    store().markRow(TOP, 'follow');
+    expect(store().gridTarget).toBe('row');
   });
 
   it('a painted hand is a filter: the next ✓ toggles as usual', () => {
