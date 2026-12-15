@@ -15,7 +15,13 @@ import {
 } from '../engine/categories';
 import type { StreetView } from '../engine/chain';
 import type { ComboClass } from '../engine/classify';
-import { comboCards, combosOfClass, type ComboId, type ComboWeights } from '../engine/combos';
+import {
+  classOfCombo,
+  comboCards,
+  combosOfClass,
+  type ComboId,
+  type ComboWeights,
+} from '../engine/combos';
 import type { EqComboTable, Street } from '../engine/equity';
 import {
   CircularFilterError,
@@ -152,6 +158,21 @@ export type TableRow = {
   /** Hero equity vs the row's combos (start weights), NaN if empty or pending. */
   heroEq: number;
   state: RowState | undefined;
+  /**
+   * Hands of the row with a weight of their own in the edited EV row (painted
+   * hand by hand, by suit or with the grid brush): the ⚙ mark. Null when none.
+   */
+  tweaked: RowTweaks | null;
+};
+
+/** The ⚙ of a row: how many of its hands were touched and what really continues. */
+export type RowTweaks = {
+  /** Hands (13×13 cells) of the row with an override on any of its combos. */
+  hands: number;
+  /** Hands of the row in the counted range. */
+  of: number;
+  /** 0..1: the part of the row's combos that continues. */
+  follows: number;
 };
 
 export type TableGroup = {
@@ -198,15 +219,32 @@ export function tableModel(
   baseName: string | null = null,
 ): TableModel {
   const filterCtx = makeFilterContext(view.board, filters);
-  const acc = new Map<string, { w: number; eqNum: number; eqDen: number }>();
+  type Acc = {
+    w: number;
+    eqNum: number;
+    eqDen: number;
+    fol: number;
+    hands: Set<HandNotation>;
+    touched: Set<HandNotation>;
+  };
+  const acc = new Map<string, Acc>();
+  let hand: HandNotation = 'AA';
+  let touched = false;
+  let fol = 0;
   const add = (key: string, w: number, e: number) => {
-    const a = acc.get(key) ?? { w: 0, eqNum: 0, eqDen: 0 };
+    let a = acc.get(key);
+    if (!a) {
+      a = { w: 0, eqNum: 0, eqDen: 0, fol: 0, hands: new Set(), touched: new Set() };
+      acc.set(key, a);
+    }
     a.w += w;
+    a.fol += fol;
+    a.hands.add(hand);
+    if (touched) a.touched.add(hand);
     if (!Number.isNaN(e)) {
       a.eqNum += w * e;
       a.eqDen += w;
     }
-    acc.set(key, a);
   };
 
   let total = 0;
@@ -216,6 +254,10 @@ export function tableModel(
     if (w <= 0) continue;
     total += w;
     follows += cont[id] ?? 0;
+    hand = classOfCombo(id);
+    fol = Math.min(w, cont[id] ?? 0);
+    touched =
+      !!row && (row.comboOverrides[id] !== undefined || row.classOverrides[hand] !== undefined);
     const e = eq ? (eq[id] ?? Number.NaN) : Number.NaN;
     add(`cat:${cls.made}`, w, e);
     for (const d of cls.draws) if (d.id !== 'bdsd') add(`cat:${d.id}`, w, e);
@@ -235,6 +277,10 @@ export function tableModel(
       share: total > 0 ? combos / total : 0,
       heroEq: a && a.eqDen > 0 ? a.eqNum / a.eqDen : Number.NaN,
       state: target.kind === 'cat' ? row?.cats[target.id] : row?.custom[target.id],
+      tweaked:
+        a && a.touched.size > 0
+          ? { hands: a.touched.size, of: a.hands.size, follows: a.w > 0 ? a.fol / a.w : 0 }
+          : null,
     };
   };
   const ids = rowsForStreet(view.street);

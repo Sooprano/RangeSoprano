@@ -9,7 +9,8 @@ import { defaultStreetState } from '../../store/analyzerStore';
 import { ROW_COLORS_STORE_KEY, useRowColorsStore } from '../../store/rowColorsStore';
 import { rangePie } from '../rangePie';
 import { rowColorOf } from '../rowColors';
-import { categoryWeightCells } from '../viewModel';
+import { combosOfClass } from '../../engine/combos';
+import { categoryWeightCells, tableModel } from '../viewModel';
 import { buildTestHand, DEFAULT_TEST_HAND } from '../testHand';
 
 const built = buildTestHand(DEFAULT_TEST_HAND);
@@ -122,5 +123,40 @@ describe('category window cells (D151)', () => {
     const target = { kind: 'cat', id: 'top-pair' } as const;
     const cells = categoryWeightCells(view, contOf(row), view.start, target, [], true);
     for (const c of cells) if (!Number.isNaN(c.weight)) expect(c.weight).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('⚙ on rows with hands of their own weight', () => {
+  const rowOf = (m: ReturnType<typeof tableModel>, id: string) =>
+    m.groups.flatMap((g) => g.rows).find((r) => r.target.kind === 'cat' && r.target.id === id)!;
+
+  it('no overrides: no row is marked', () => {
+    const row = fullActionRow();
+    const m = tableModel(view, contOf(row), row, null, []);
+    expect(m.groups.flatMap((g) => g.rows).every((r) => r.tweaked === null)).toBe(true);
+  });
+
+  it('one KQo combo at 0 marks top pair (1 hand) and says what really continues', () => {
+    const row = fullActionRow();
+    const one = combosOfClass('KQo').find((id) => view.liveMask[id] === 1)!;
+    row.comboOverrides[one] = 0;
+    const m = tableModel(view, contOf(row), row, null, []);
+    const top = rowOf(m, 'top-pair');
+    expect(top.tweaked).not.toBeNull();
+    expect(top.tweaked!.hands).toBe(1);
+    expect(top.tweaked!.of).toBeGreaterThan(1);
+    expect(top.tweaked!.follows).toBeGreaterThan(0.5);
+    expect(top.tweaked!.follows).toBeLessThan(1);
+    expect(rowOf(m, 'set').tweaked).toBeNull();
+  });
+
+  it('a brushed cell (class override) marks its rows too', () => {
+    const row = fullActionRow();
+    row.classOverrides['99'] = 50;
+    const m = tableModel(view, contOf(row), row, null, []);
+    // Set on K♥ 9♥ 4♣ = 99 + 44 (3 combos each): 99 at 50 → 75 % continues.
+    expect(rowOf(m, 'set').tweaked).toMatchObject({ hands: 1, of: 2 });
+    expect(rowOf(m, 'set').tweaked!.follows).toBeCloseTo(0.75, 9);
+    expect(rowOf(m, 'top-pair').tweaked).toBeNull();
   });
 });

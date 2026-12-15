@@ -6,7 +6,7 @@ import { cn } from '@/lib/cn';
 import { combos as fmtCombos, pct } from './format';
 import { pieArcs, sliceHex, sliceLabel, type PieSliceKey, type RangePie } from './rangePie';
 
-const SIZE = 128;
+const SIZE = 180;
 const R = SIZE / 2 - 2;
 const C = SIZE / 2;
 
@@ -33,10 +33,10 @@ export function RangePieChart({ pie, title, hovered, onHover }: Props) {
   const arcs = pieArcs(pie.slices);
   return (
     <div className="mt-3 rounded-xl border border-border bg-surface/40 p-3">
-      <p className="mb-2 text-xs text-content-muted">
+      <p className="mb-2 text-[11px] text-content-muted">
         {title}: <span className="text-content">por fuerza de mano</span> · gris oscuro = foldea
       </p>
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2">
         <svg
           width={SIZE}
           height={SIZE}
@@ -73,7 +73,7 @@ export function RangePieChart({ pie, title, hovered, onHover }: Props) {
             .filter((a) => a.share >= 0.08)
             .map((a) => {
               const mid = 2 * Math.PI * ((a.from + a.to) / 2) - Math.PI / 2;
-              const r = a.share >= 0.9999 ? 0 : R * 0.62;
+              const r = a.share >= 0.9999 ? 0 : R * 0.64;
               return (
                 <text
                   key={`t-${a.key}`}
@@ -81,7 +81,7 @@ export function RangePieChart({ pie, title, hovered, onHover }: Props) {
                   y={C + r * Math.sin(mid)}
                   textAnchor="middle"
                   dominantBaseline="central"
-                  className="pointer-events-none fill-white text-[10px] font-semibold tabular-nums"
+                  className="pointer-events-none fill-white text-[12px] font-semibold tabular-nums"
                   style={{ paintOrder: 'stroke', stroke: 'rgb(0 0 0 / 0.55)', strokeWidth: 2 }}
                 >
                   {Math.round(a.share * 100)}%
@@ -89,7 +89,7 @@ export function RangePieChart({ pie, title, hovered, onHover }: Props) {
               );
             })}
         </svg>
-        <ul className="min-w-0 flex-1 space-y-0.5 text-[11px]">
+        <ul className="min-w-0 flex-1 text-[10px] leading-tight">
           {arcs.map((a) => (
             <li key={a.key}>
               <button
@@ -100,18 +100,18 @@ export function RangePieChart({ pie, title, hovered, onHover }: Props) {
                 onBlur={() => onHover(null)}
                 title={`${sliceLabel(a.key)}: ${fmtCombos(a.combos)} combos`}
                 className={cn(
-                  'flex w-full items-center gap-1.5 rounded px-1 py-0.5 text-left tabular-nums hover:bg-surface-hover',
+                  'flex w-full items-center gap-1 rounded px-1 py-[3px] text-left tabular-nums hover:bg-surface-hover',
                   hovered === a.key && 'bg-surface-hover ring-1 ring-inset ring-border',
                 )}
               >
                 <span
                   aria-hidden
-                  className="h-2.5 w-2.5 shrink-0 rounded-sm"
+                  className="h-2 w-2 shrink-0 rounded-sm"
                   style={{ backgroundColor: sliceHex(a.key) }}
                 />
                 <span className="truncate text-content-muted">{sliceLabel(a.key)}</span>
                 <span className="ml-auto text-content">{pct(a.share)}</span>
-                <span className="w-12 text-right text-content-muted">{fmtCombos(a.combos)}</span>
+                <span className="w-10 text-right text-content-muted">{fmtCombos(a.combos)}</span>
               </button>
             </li>
           ))}

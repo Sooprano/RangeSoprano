@@ -8,6 +8,7 @@ import {
   Download,
   Pencil,
   Plus,
+  Settings,
   SlidersHorizontal,
   Trash2,
   Upload,
@@ -191,7 +192,20 @@ function Row({
           s !== 'follow' && 'text-content-disabled',
         )}
       >
-        {s === 'follow' ? row.state?.w : s === 'exclude' ? 0 : '—'}
+        <span className="inline-flex items-center justify-end gap-1">
+          {row.tweaked && (
+            <button
+              type="button"
+              onClick={() => onOpenWeights(row.target)}
+              title={`Personalizada: ${row.tweaked.hands} de ${row.tweaked.of} ${row.tweaked.of === 1 ? 'mano' : 'manos'} con peso propio · sigue ${pct(row.tweaked.follows)} de la categoría. Clic: ver y cambiar el peso de cada mano («Toda la categoría al N %» lo deja parejo).`}
+              aria-label={`${label}: personalizada, ${row.tweaked.hands} de ${row.tweaked.of} manos con peso propio. Abrir su ventana`}
+              className="rounded p-0.5 text-amber-400 hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-light"
+            >
+              <Settings className="h-3.5 w-3.5" />
+            </button>
+          )}
+          {s === 'follow' ? row.state?.w : s === 'exclude' ? 0 : '—'}
+        </span>
       </td>
       <td className="py-1">
         <div className="flex gap-1">
@@ -348,6 +362,11 @@ export function CategoryTable(props: Props) {
         <ol className="mt-2 list-decimal space-y-1 pl-5">
           <li>Si lo marcaste a mano con el selector de palos, manda ese peso.</li>
           <li>Si pintaste su celda en el grid, manda el peso del pincel (clic derecho = 0).</li>
+          <li className="list-none">
+            <Settings className="mr-1 inline h-3 w-3 align-[-2px] text-amber-400" aria-hidden />
+            junto al peso: la fila tiene manos con peso propio (por los dos puntos de arriba), así
+            que no todas siguen al número de la fila.
+          </li>
           <li>
             Filtros personalizados que lo incluyen: el mayor peso entre los ✓; si solo hay ✗, 0.
           </li>
