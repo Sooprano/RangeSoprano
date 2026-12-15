@@ -39,7 +39,7 @@ describe('4×4 suit picker', () => {
     // K♥ 9♥ 4♣: 88 is PP < 2nd card; the 8♥ combos also have BDFD 1 carta.
     const row = fullActionRow();
     row.cats['pp-below-second'] = { s: 'follow', w: 50 };
-    row.cats['bdfd-1'] = { s: 'follow', w: 100 };
+    row.cats['bdfd-1-high'] = { s: 'follow', w: 100 };
     const cont = new Float64Array(view.start).map((w, i) =>
       i === id('8h8s') ? w : i === id('8d8c') ? w * 0.5 : w,
     );
@@ -48,7 +48,7 @@ describe('4×4 suit picker', () => {
     for (const c of cells) expect(c.rowSuit).toBeLessThan(c.colSuit);
     const hs = cells.find((c) => c.combo === id('8h8s'))!;
     expect(hs.label).toBe('8♠8♥');
-    expect(hs.reason).toBe('por: BDFD 1 carta');
+    expect(hs.reason).toBe('por: BDFD 1 carta alta');
     expect(cells.find((c) => c.combo === id('8d8c'))!.reason).toBe('por: PP < 2nd card');
   });
 

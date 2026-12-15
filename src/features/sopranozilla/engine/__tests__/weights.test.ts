@@ -167,7 +167,7 @@ describe('weight precedence (§7)', () => {
     const id = combo('8h8s');
     const cls = classify(id, board);
     expect(cls.made).toBe('pp-below-second');
-    expect(cls.draws.map((d) => d.id)).toContain('bdfd-1');
+    expect(cls.draws.map((d) => d.id)).toContain('bdfd-1-high');
     const r = fullActionRow();
     r.cats['pp-below-second'] = { s: 'follow', w: 50 };
     const ctx: ResolveContext = { filters: [], filterCtx: makeFilterContext(board, []) };

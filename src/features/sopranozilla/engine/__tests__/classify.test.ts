@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { deadCardsOf, parseCards, type CardId } from '../cards';
 import { COMBO_COUNT, comboId, isComboBlocked, type ComboId } from '../combos';
 import { MADE_CATEGORIES } from '../categories';
-import { classify, classifyAll, type ComboClass } from '../classify';
+import { classify, classifyAll, matchOf, type ComboClass } from '../classify';
 
 function cards(text: string): CardId[] {
   const out = parseCards(text);
@@ -155,10 +155,34 @@ describe('flush draws', () => {
   });
 
   it('backdoors only on the flop; draws only on flop and turn', () => {
-    expect(drawIds(cls('9h6d', 'Ah Jh 2c'))).toEqual(['bdfd-1']);
+    expect(drawIds(cls('9h6d', 'Ah Jh 2c'))).toEqual(['bdfd-1-high']);
     expect(cls('9h6d', 'Ah Jh 2c').draws[0]!.attrs.nutRank).toBe(4); // K, Q, T above the 9
     expect(drawIds(cls('Qh5c', 'Kh 9h 4c 2d'))).toEqual([]);
     expect(cls('QhJh', 'Kh 9h 4c 2d 7s').draws).toEqual([]);
+  });
+});
+
+describe('BDFD 1 carta: alta / baja (D149)', () => {
+  // A♠ J♦ 7♦: which of your two cards is the diamond.
+  const B = 'As Jd 7d';
+  it('the higher card of the suit is «alta», the lower one «baja»', () => {
+    expect(drawIds(cls('AdKc', B))).toContain('bdfd-1-high');
+    expect(drawIds(cls('AcKd', B))).toContain('bdfd-1-low');
+    // The rank of the suit card on the board does not matter: 9♦ over 3♣ is high.
+    expect(drawIds(cls('9d3c', B))).toContain('bdfd-1-high');
+    expect(drawIds(cls('9c3d', B))).toContain('bdfd-1-low');
+  });
+  it('a pocket pair with one card of the suit is «alta»', () => {
+    expect(drawIds(cls('8d8c', B))).toContain('bdfd-1-high');
+  });
+  it('suited hands are never BDFD 1 carta', () => {
+    expect(drawIds(cls('KdQd', B))).not.toContain('bdfd-1-high');
+    expect(drawIds(cls('KcQc', B))).toEqual(expect.not.arrayContaining(['bdfd-1-high', 'bdfd-1-low']));
+  });
+  it('«BDFD 1 carta» (filter element) is alta + baja', () => {
+    expect(matchOf(cls('AdKc', B), 'bdfd-1')).not.toBeNull();
+    expect(matchOf(cls('AcKd', B), 'bdfd-1')).not.toBeNull();
+    expect(matchOf(cls('AcKd', B), 'any-bdfd')).not.toBeNull();
   });
 });
 

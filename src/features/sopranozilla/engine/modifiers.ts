@@ -85,12 +85,15 @@ const DRAWISH = new Set<string>([
   'any-fd',
   'any-straight-draw',
   'any-bdfd',
+  'bdfd-1',
 ]);
 const FLUSHY = new Set<string>([
   'flush',
   'fd-2',
   'fd-1',
   'bdfd-2',
+  'bdfd-1-high',
+  'bdfd-1-low',
   'bdfd-1',
   'fd-oesd',
   'fd-gutshot',
@@ -119,6 +122,7 @@ const CARDS_USED = new Set<string>([
   'any-fd',
   'any-straight-draw',
   'any-bdfd',
+  'bdfd-1',
 ]);
 
 /** Whether a modifier can ever be satisfied by a category. */

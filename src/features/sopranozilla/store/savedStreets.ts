@@ -6,6 +6,7 @@
 import { z } from 'zod';
 import { formatCards } from '../engine/cards';
 import type { AnalyzerHandInput } from '../engine/chain';
+import type { ActionRowState } from '../engine/weights';
 import type { Street } from '../engine/equity';
 import type { AnalyzerStreetState, HandMeta } from './analyzerStore';
 
@@ -96,11 +97,39 @@ function consistent(st: AnalyzerStreetState): boolean {
   );
 }
 
+/**
+ * «BDFD 1 carta» was one row before D149; now it is «alta» + «baja». A saved
+ * state for the old row applies to both (unless they were saved too).
+ */
+function migrateRow(row: ActionRowState): ActionRowState {
+  const old = row.cats['bdfd-1'];
+  if (!old) return row;
+  const cats = { ...row.cats };
+  delete cats['bdfd-1'];
+  cats['bdfd-1-high'] ??= old;
+  cats['bdfd-1-low'] ??= old;
+  return { ...row, cats };
+}
+
+function migrateStreet(st: AnalyzerStreetState): AnalyzerStreetState {
+  const each = (m: Record<string, ActionRowState>) =>
+    Object.fromEntries(Object.entries(m).map(([id, row]) => [id, migrateRow(row)]));
+  return { ...st, rows: each(st.rows), presets: each(st.presets) };
+}
+
 export function parseSavedStreets(data: unknown): SavedStreets | null {
   const r = zSaved.safeParse(data);
   if (!r.success) return null;
   const saved = r.data as unknown as SavedStreets;
-  return STREETS.every((s) => consistent(saved.streets[s])) ? saved : null;
+  if (!STREETS.every((s) => consistent(saved.streets[s]))) return null;
+  return {
+    ...saved,
+    streets: {
+      flop: migrateStreet(saved.streets.flop),
+      turn: migrateStreet(saved.streets.turn),
+      river: migrateStreet(saved.streets.river),
+    },
+  };
 }
 
 /** The saved filtering of the hand `key`, or null (none, another hand, corrupt). */

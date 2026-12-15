@@ -73,6 +73,17 @@ describe('saved filtering (D148)', () => {
     expect(handKey(HAND, { handLabel: 'Mano #1' } as never)).not.toBe(key);
   });
 
+  it('a save from before D149 gives its «BDFD 1 carta» to alta and baja', () => {
+    const old = snapshot() as {
+      streets: { flop: { rows: Record<string, { cats: Record<string, unknown> }> } };
+    };
+    old.streets.flop.rows.check!.cats['bdfd-1'] = { s: 'follow', w: 40 };
+    const cats = parseSavedStreets(old)!.streets.flop.rows.check!.cats;
+    expect(cats['bdfd-1']).toBeUndefined();
+    expect(cats['bdfd-1-high']).toEqual({ s: 'follow', w: 40 });
+    expect(cats['bdfd-1-low']).toEqual({ s: 'follow', w: 40 });
+  });
+
   it('a corrupt or inconsistent save is ignored', () => {
     expect(parseSavedStreets(null)).toBeNull();
     expect(parseSavedStreets({ version: 1, key: 'x' })).toBeNull();

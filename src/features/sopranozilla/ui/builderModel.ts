@@ -130,6 +130,7 @@ const DRAWISH = new Set<string>([
   'any-fd',
   'any-straight-draw',
   'any-bdfd',
+  'bdfd-1',
 ]);
 
 export function isDrawCategory(id: string): id is CategoryId {

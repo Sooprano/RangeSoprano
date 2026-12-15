@@ -98,7 +98,7 @@ describe('grid cells', () => {
       view,
       view.rows.check!,
       fullActionRow(),
-      { kind: 'cat', id: 'bdfd-1' },
+      { kind: 'cat', id: 'bdfd-1-high' },
       [],
     );
     const c88 = cells.find((c) => c.hand === '88')!;

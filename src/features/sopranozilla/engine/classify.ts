@@ -313,7 +313,12 @@ function flushDraws(hole: Hole, spot: Spot, overcards: number): Match<DrawCatego
     if (hs === 2 && bs === 2) id = 'fd-2';
     else if (hs === 1 && bs === 3) id = 'fd-1';
     else if (flop && hs === 2 && bs === 1) id = 'bdfd-2';
-    else if (flop && hs === 1 && bs === 2) id = 'bdfd-1';
+    else if (flop && hs === 1 && bs === 2) {
+      // Which of your two cards carries the suit (D149); a pair is "high".
+      const other = hole.cards.find((c) => suitOf(c) !== s);
+      const ownRank = rankOf(own[0]!);
+      id = other === undefined || ownRank >= rankOf(other) ? 'bdfd-1-high' : 'bdfd-1-low';
+    }
     if (!id) continue;
     const high = Math.max(...own.map(rankOf));
     out.push({
@@ -414,7 +419,7 @@ const NO_MADE = new Set<MadeCategory>(NO_MADE_CATEGORIES);
 const STRAIGHT_LIKE = new Set<DrawCategory>(['oesd-2', 'oesd-1', 'double-gutshot']);
 const GUTSHOT = new Set<DrawCategory>(['gutshot-2', 'gutshot-1']);
 const FD = new Set<DrawCategory>(['fd-2', 'fd-1']);
-const BDFD = new Set<DrawCategory>(['bdfd-2', 'bdfd-1']);
+const BDFD = new Set<DrawCategory>(['bdfd-2', 'bdfd-1-high', 'bdfd-1-low']);
 
 function comboDrawsOf(
   made: MadeCategory,

@@ -49,7 +49,10 @@ export const DRAW_CATEGORIES = [
   'gutshot-2',
   'gutshot-1',
   'bdfd-2',
-  'bdfd-1',
+  // One own card of the suit: the higher of your two cards (pairs: high) or
+  // the lower one (AKo with A♦ = high, with K♦ = low). D149.
+  'bdfd-1-high',
+  'bdfd-1-low',
   // Filter element only: shown in the table combined with BDFD (§5.2).
   'bdsd',
   // Not exclusive, every street; pocket pairs excluded (they are overpairs).
@@ -75,6 +78,9 @@ export const AGGREGATE_CATEGORIES = [
   'any-fd',
   'any-straight-draw',
   'any-bdfd',
+  // The old single row (before D149): high + low. Kept so saved filters,
+  // presets and filtered streets that name it still mean the same.
+  'bdfd-1',
   'one-pair',
   'pair-or-better',
   'no-made',
@@ -100,7 +106,8 @@ export function isCategoryId(id: string): id is CategoryId {
 export const AGGREGATE_MEMBERS: Record<AggregateCategory, readonly CategoryId[]> = {
   'any-fd': ['fd-2', 'fd-1'],
   'any-straight-draw': ['oesd-2', 'oesd-1', 'double-gutshot', 'gutshot-2', 'gutshot-1'],
-  'any-bdfd': ['bdfd-2', 'bdfd-1'],
+  'any-bdfd': ['bdfd-2', 'bdfd-1-high', 'bdfd-1-low'],
+  'bdfd-1': ['bdfd-1-high', 'bdfd-1-low'],
   'one-pair': ONE_PAIR_CATEGORIES,
   'pair-or-better': MADE_CATEGORIES.slice(0, MADE_CATEGORIES.indexOf('ace-high')),
   'no-made': NO_MADE_CATEGORIES,
@@ -112,6 +119,8 @@ export const DRAW_ROWS: readonly DrawCategory[] = DRAW_CATEGORIES.filter((c) => 
 /** Draws exist only on the flop and turn (overcards on every street); backdoors only on the flop. */
 export const FLOP_ONLY: ReadonlySet<CategoryId> = new Set<CategoryId>([
   'bdfd-2',
+  'bdfd-1-high',
+  'bdfd-1-low',
   'bdfd-1',
   'bdsd',
   'bdsd-bdfd',
@@ -247,9 +256,19 @@ export const CATEGORY_INFO: Record<CategoryId, CategoryInfo> = {
     label: 'BDFD 2 cartas',
     definition: 'Solo flop: tus dos cartas del mismo palo y una carta del board de ese palo.',
   },
+  'bdfd-1-high': {
+    label: 'BDFD 1 carta alta',
+    definition:
+      'Solo flop: dos cartas del board de un palo y tu carta MÁS ALTA es de ese palo (en AKo, el A; los pares cuentan aquí).',
+  },
+  'bdfd-1-low': {
+    label: 'BDFD 1 carta baja',
+    definition:
+      'Solo flop: dos cartas del board de un palo y tu carta MÁS BAJA es de ese palo (en AKo, el K).',
+  },
   'bdfd-1': {
     label: 'BDFD 1 carta',
-    definition: 'Solo flop: una carta propia del palo y dos cartas del board de ese palo.',
+    definition: 'Solo flop: BDFD 1 carta alta o baja (una carta propia del palo y dos del board).',
   },
   bdsd: {
     label: 'BDSD',
