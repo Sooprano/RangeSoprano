@@ -55,10 +55,28 @@ export function HoverCombos({ hand, cells, inTarget, targetLabel, mode, hint, vb
   const eqs = live.map((c) => comboEq(c.combo)).filter((x) => Number.isFinite(x));
   const handEq = eqs.length > 0 ? eqs.reduce((a, b) => a + b, 0) / eqs.length : Number.NaN;
   const eq2 = (x: number) => `${(x * 100).toFixed(2)}%`;
+  // D153: the combos set by hand to a weight the table would not give.
+  const pins = mode === 'row' ? live.filter((c) => c.pin !== null) : [];
+  const pinText = (() => {
+    if (pins.length === 0) return null;
+    const p100 = (x: number) => `${Math.round(x * 100)}%`;
+    const same = (f: (c: (typeof pins)[number]) => number) =>
+      pins.every((c) => Math.abs(f(c) - f(pins[0]!)) < 1e-9);
+    const first = pins[0]!.pin!;
+    const detail =
+      same((c) => c.pin!.pinned) && same((c) => c.pin!.table)
+        ? ` al ${p100(first.pinned)} (la tabla da ${p100(first.table)})`
+        : ' (distinto de la tabla)';
+    const n =
+      pins.length === live.length
+        ? `${pins.length === 1 ? 'su combo' : `sus ${pins.length} combos`}`
+        : `${pins.length} de ${live.length} combos`;
+    return `Puesta a mano: ${n}${detail}`;
+  })();
 
   return (
     <div
-      className="mt-1.5 h-[9.25rem] overflow-hidden rounded-lg border border-border bg-surface/40 p-2 text-xs text-content-muted"
+      className="mt-1.5 h-[10rem] overflow-hidden rounded-lg border border-border bg-surface/40 p-2 text-xs text-content-muted"
       aria-live="polite"
     >
       {!hand ? (
@@ -113,6 +131,19 @@ export function HoverCombos({ hand, cells, inTarget, targetLabel, mode, hint, vb
               </>
             )}
           </p>
+          {pinText && (
+            <p
+              title={`${pinText}. Los ✓ / ✗ y pesos de las filas ya no la mueven; Alt+clic en el grid la devuelve a la tabla.`}
+              className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-sky-700 dark:text-sky-300"
+            >
+              <span
+                aria-hidden
+                className="inline-block h-2 w-2 shrink-0 bg-sky-400"
+                style={{ clipPath: 'polygon(0 0, 100% 0, 100% 100%)' }}
+              />
+              {pinText}
+            </p>
+          )}
           <ul className="mt-1.5 flex flex-wrap gap-1">
             {cells.map((c) => {
               const out = !c.blocked && c.inRange <= 0;
@@ -137,10 +168,10 @@ export function HoverCombos({ hand, cells, inTarget, targetLabel, mode, hint, vb
                         ? `${c.label}: fuera del rango`
                         : mode === 'start'
                           ? `${c.label}: peso ${weight}% en el rango${eqWord}${vbWord}`
-                          : `${c.label}: peso ${weight}% en el rango · sigue ${goes}%${eqWord}${vbWord} · ${c.reason}`
+                          : `${c.label}: peso ${weight}% en el rango · sigue ${goes}%${eqWord}${vbWord} · ${c.reason}${c.pin ? ` (la tabla daría ${Math.round(c.pin.table * 100)}%)` : ''}`
                   }
                   className={cn(
-                    'flex flex-col rounded px-1 py-0.5 leading-tight ring-1',
+                    'relative flex flex-col rounded px-1 py-0.5 leading-tight ring-1',
                     c.blocked
                       ? 'line-through opacity-25 ring-border'
                       : out
@@ -150,6 +181,13 @@ export function HoverCombos({ hand, cells, inTarget, targetLabel, mode, hint, vb
                           : 'ring-border',
                   )}
                 >
+                  {c.pin && mode === 'row' && (
+                    <span
+                      aria-hidden
+                      className="pointer-events-none absolute right-0 top-0 h-[7px] w-[7px] rounded-tr bg-sky-400"
+                      style={{ clipPath: 'polygon(0 0, 100% 0, 100% 100%)' }}
+                    />
+                  )}
                   <span className="flex items-center gap-1">
                     {kind && (
                       <span

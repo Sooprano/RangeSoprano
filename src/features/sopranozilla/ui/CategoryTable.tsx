@@ -197,8 +197,8 @@ function Row({
             <button
               type="button"
               onClick={() => onOpenWeights(row.target)}
-              title={`Personalizada: ${row.tweaked.hands} de ${row.tweaked.of} ${row.tweaked.of === 1 ? 'mano' : 'manos'} con peso propio · sigue ${pct(row.tweaked.follows)} de la categoría. Clic: ver y cambiar el peso de cada mano («Toda la categoría al N %» lo deja parejo).`}
-              aria-label={`${label}: personalizada, ${row.tweaked.hands} de ${row.tweaked.of} manos con peso propio. Abrir su ventana`}
+              title={`Personalizada: ${row.tweaked.hands} de ${row.tweaked.of} ${row.tweaked.of === 1 ? 'mano' : 'manos'} con peso puesto a mano, distinto del que da la tabla · sigue ${pct(row.tweaked.follows)} de la categoría. Clic: ver y cambiar el peso de cada mano («Toda la categoría al N %» lo deja parejo).`}
+              aria-label={`${label}: personalizada, ${row.tweaked.hands} de ${row.tweaked.of} manos con peso puesto a mano. Abrir su ventana`}
               className="rounded p-0.5 text-amber-400 hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-light"
             >
               <Settings className="h-3.5 w-3.5" />
@@ -364,8 +364,9 @@ export function CategoryTable(props: Props) {
           <li>Si pintaste su celda en el grid, manda el peso del pincel (clic derecho = 0).</li>
           <li className="list-none">
             <Settings className="mr-1 inline h-3 w-3 align-[-2px] text-amber-400" aria-hidden />
-            junto al peso: la fila tiene manos con peso propio (por los dos puntos de arriba), así
-            que no todas siguen al número de la fila.
+            junto al peso: la fila tiene manos con peso puesto a mano (por los dos puntos de arriba)
+            distinto del que le da la tabla, así que no todas siguen al número de la fila. En el
+            grid esas manos llevan una esquinita celeste.
           </li>
           <li>
             Filtros personalizados que lo incluyen: el mayor peso entre los ✓; si solo hay ✗, 0.

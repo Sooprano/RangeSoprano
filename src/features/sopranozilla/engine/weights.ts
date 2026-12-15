@@ -161,3 +161,34 @@ export function resolveRowWeights(
   for (const [id, cls] of classes) out[id] = resolveComboWeight(id, cls, row, ctx).weight;
   return out;
 }
+
+/** A combo whose weight was set by hand: what it gets and what the table rows alone would give. */
+export type PinEffect = { pinned: number; table: number };
+
+/**
+ * D153: a combo with an override (combo or class) whose weight differs from
+ * what the table rows alone would give it — the grid's corner mark and the
+ * table's ⚙. Null when it has no override, or when the override changes
+ * nothing (painted at 100 where the row already gives 100).
+ */
+export function pinEffect(
+  combo: ComboId,
+  cls: ComboClass,
+  row: ActionRowState,
+  ctx: ResolveContext,
+): PinEffect | null {
+  if (
+    row.comboOverrides[combo] === undefined &&
+    row.classOverrides[classOfCombo(combo)] === undefined
+  ) {
+    return null;
+  }
+  const pinned = resolveComboWeight(combo, cls, row, ctx).weight;
+  const table = resolveComboWeight(
+    combo,
+    cls,
+    { ...row, comboOverrides: {}, classOverrides: {} },
+    ctx,
+  ).weight;
+  return Math.abs(pinned - table) > 1e-9 ? { pinned, table } : null;
+}

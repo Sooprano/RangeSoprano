@@ -74,7 +74,7 @@ import {
 import { EvPanel, type EvRowView } from './EvPanel';
 import type { StreetEquityRow } from './StreetEquityTable';
 import { CategoryTable } from './CategoryTable';
-import { SzGrid, type PaintStroke } from './SzGrid';
+import { GridLegend, SzGrid, type PaintStroke } from './SzGrid';
 import { GridEditBar } from './GridEditBar';
 import { ExportRangeDialog, ImportRangeDialog } from './RangeIODialog';
 import { buildTestHand, DEFAULT_TEST_HAND, type TestHandValues } from './testHand';
@@ -1596,6 +1596,9 @@ export default function SopranozillaPage() {
               onOpen={(h) => setOpenHand((o) => (o === h ? null : h))}
               openHand={openHand}
             />
+            {!vbOn && !eqOn && (
+              <GridLegend shove={!!shoveLayer && !editingStart} rowLabel={highlightLabel} />
+            )}
             <HoverCombos
               hand={hoveredCell && hoveredCell.live > 0 ? hoveredCell.hand : null}
               cells={hoverCells}

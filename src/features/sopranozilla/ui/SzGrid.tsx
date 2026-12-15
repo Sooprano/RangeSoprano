@@ -1,7 +1,8 @@
 // 13×13 grid for Sopranozilla (D2: own component, RangeGrid/RangeCell are not
 // touched). Amber = share of the class that continues, grey = in range but
 // not continuing, dark = out of range. A selected table row highlights its
-// hands and dims the rest; hand-painted cells get a blue border.
+// hands and dims the rest; a hand set by hand to a weight the table would not
+// give it gets a sky corner (D153).
 
 import { memo, useEffect, useRef, type PointerEvent } from 'react';
 import { cn } from '@/lib/cn';
@@ -87,7 +88,7 @@ const Cell = memo(function Cell({
       type="button"
       data-hand={hand}
       disabled={live === 0}
-      aria-label={`${hand}: ${(inRange * 100).toFixed(0)}% en rango, ${(follows * 100).toFixed(0)}% sigue`}
+      aria-label={`${hand}: ${(inRange * 100).toFixed(0)}% en rango, ${(follows * 100).toFixed(0)}% sigue${overridden ? ', peso puesto a mano' : ''}`}
       className={cn(
         'relative flex aspect-square min-w-0 items-center justify-center rounded-[3px] text-[10px] font-medium leading-none transition-opacity sm:text-[11px]',
         EMPTY_BG[categoryOf(hand)],
@@ -107,7 +108,6 @@ const Cell = memo(function Cell({
         highlighted === false && 'opacity-15',
         highlighted === true && !ringHex && 'ring-2 ring-inset ring-violet-400',
         live === 0 && 'cursor-not-allowed opacity-20 line-through',
-        overridden && 'ring-2 ring-inset ring-sky-400',
         open && 'outline outline-2 outline-offset-1 outline-amber-400',
         'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-light',
       )}
@@ -128,6 +128,15 @@ const Cell = memo(function Cell({
         <span className="pointer-events-none text-[7px] font-medium leading-none tabular-nums sm:text-[8px]">
           {(eqVal * 100).toFixed(2)}
         </span>
+      )}
+      {overridden && (
+        // D153: weight set by hand that the table rows would not give. A
+        // corner, not a frame: the violet / pie frames stay readable.
+        <span
+          aria-hidden
+          className="pointer-events-none absolute right-0 top-0 h-[9px] w-[9px] rounded-tr-[3px] bg-sky-400"
+          style={{ clipPath: 'polygon(0 0, 100% 0, 100% 100%)' }}
+        />
       )}
       {highlighted === true && categoryShare !== null && (
         // How much of the class the category explains (e.g. 2 of 4 combos).
@@ -268,5 +277,53 @@ export function SzGrid({
         />
       ))}
     </div>
+  );
+}
+
+/** One line under the grid: what its colors and marks mean (D153). */
+export function GridLegend({
+  shove = false,
+  rowLabel = null,
+}: {
+  /** A raise row: the all-in part shows in rose. */
+  shove?: boolean;
+  /** Selected table row: its hands get a violet frame. */
+  rowLabel?: string | null;
+}) {
+  const sw = (bg: string) => (
+    <span aria-hidden className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: bg }} />
+  );
+  return (
+    <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-content-muted">
+      <span className="inline-flex items-center gap-1">
+        {sw(AMBER)} sigue <span className="opacity-70">(el ancho = %)</span>
+      </span>
+      <span className="inline-flex items-center gap-1">{sw(GREY)} en rango, foldea</span>
+      {shove && <span className="inline-flex items-center gap-1">{sw(ROSE)} all-in</span>}
+      <span
+        className="inline-flex items-center gap-1"
+        title="La pintaste a un peso distinto del que le da la tabla: los ✓ / ✗ y pesos de las filas ya no la mueven. Alt+clic la devuelve a la tabla."
+      >
+        <span
+          aria-hidden
+          className="relative inline-block h-2.5 w-2.5 rounded-sm bg-cell-empty-offsuit"
+        >
+          <span
+            className="absolute right-0 top-0 h-[7px] w-[7px] bg-sky-400"
+            style={{ clipPath: 'polygon(0 0, 100% 0, 100% 100%)' }}
+          />
+        </span>
+        peso puesto a mano
+      </span>
+      {rowLabel && (
+        <span className="inline-flex items-center gap-1">
+          <span
+            aria-hidden
+            className="inline-block h-2.5 w-2.5 rounded-sm ring-2 ring-inset ring-violet-400"
+          />
+          «{rowLabel}»
+        </span>
+      )}
+    </p>
   );
 }

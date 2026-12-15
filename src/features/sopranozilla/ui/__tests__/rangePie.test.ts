@@ -3,14 +3,14 @@
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import { streetView, type ChainInput } from '../../engine/chain';
-import { fullActionRow, resolveRowWeights } from '../../engine/weights';
+import { fullActionRow, pinEffect, resolveRowWeights } from '../../engine/weights';
 import { makeFilterContext } from '../../engine/filterExpr';
 import { defaultStreetState } from '../../store/analyzerStore';
 import { ROW_COLORS_STORE_KEY, useRowColorsStore } from '../../store/rowColorsStore';
 import { rangePie } from '../rangePie';
 import { rowColorOf } from '../rowColors';
 import { combosOfClass } from '../../engine/combos';
-import { categoryWeightCells, tableModel } from '../viewModel';
+import { categoryWeightCells, classCombos, gridCells, tableModel } from '../viewModel';
 import { buildTestHand, DEFAULT_TEST_HAND } from '../testHand';
 
 const built = buildTestHand(DEFAULT_TEST_HAND);
@@ -158,5 +158,39 @@ describe('⚙ on rows with hands of their own weight', () => {
     expect(rowOf(m, 'set').tweaked).toMatchObject({ hands: 1, of: 2 });
     expect(rowOf(m, 'set').tweaked!.follows).toBeCloseTo(0.75, 9);
     expect(rowOf(m, 'top-pair').tweaked).toBeNull();
+  });
+
+  it('D153: a weight set by hand that equals what the table gives marks nothing', () => {
+    const row = fullActionRow();
+    row.classOverrides['KQo'] = 100; // top pair ✓ 100 already gives 100
+    const cont = contOf(row);
+    const m = tableModel(view, cont, row, null, []);
+    expect(rowOf(m, 'top-pair').tweaked).toBeNull();
+    const cell = gridCells(view, cont, row, null, []).find((c) => c.hand === 'KQo')!;
+    expect(cell.overridden).toBe(false);
+    expect(classCombos(view, cont, row, 'KQo', []).every((c) => c.pin === null)).toBe(true);
+  });
+
+  it('D153: …but it shows once the row moves away from it (the hand stays pinned)', () => {
+    const row = fullActionRow();
+    row.classOverrides['KQo'] = 100;
+    row.cats['top-pair'] = { s: 'follow', w: 50 };
+    const cont = contOf(row);
+    expect(rowOf(tableModel(view, cont, row, null, []), 'top-pair').tweaked).not.toBeNull();
+    expect(gridCells(view, cont, row, null, []).find((c) => c.hand === 'KQo')!.overridden).toBe(
+      true,
+    );
+    const pins = classCombos(view, cont, row, 'KQo', []).filter((c) => c.pin);
+    expect(pins.length).toBeGreaterThan(0);
+    expect(pins[0]!.pin).toEqual({ pinned: 1, table: 0.5 });
+  });
+
+  it('pinEffect: no override → null; grey pinned at 0 → table weight', () => {
+    const row = fullActionRow();
+    const id = combosOfClass('KQo').find((c) => view.liveMask[c] === 1)!;
+    const cls = view.classes.get(id)!;
+    expect(pinEffect(id, cls, row, ctx)).toBeNull();
+    row.comboOverrides[id] = 0;
+    expect(pinEffect(id, cls, row, ctx)).toEqual({ pinned: 0, table: 1 });
   });
 });

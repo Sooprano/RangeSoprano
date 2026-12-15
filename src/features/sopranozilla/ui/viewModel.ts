@@ -32,8 +32,10 @@ import {
   type FilterExpr,
 } from '../engine/filterExpr';
 import {
+  pinEffect,
   resolveComboWeight,
   type ActionRowState,
+  type PinEffect,
   type ResolveContext,
   type ResolvedWeight,
   type RowState,
@@ -85,7 +87,8 @@ export type GridCell = {
   categoryCombos: number;
   /** Σ start weight of the class. */
   rangeCombos: number;
-  /** Painted by hand (class or combo override) in the edited EV row. */
+  /** Some combo of the class (in range) has a weight set by hand that differs
+   * from what the table rows give it (D153): the corner mark. */
   overridden: boolean;
   /** Σ all-in weight / live (D135): the part of `follows` that re-raises all-in. */
   shove: number;
@@ -107,15 +110,9 @@ export function gridCells(
   shove?: ComboWeights,
 ): GridCell[] {
   const filterCtx = makeFilterContext(view.board, filters);
-  const comboOverridden = new Set<HandNotation>();
-  if (row) {
-    for (const hand of ALL_HANDS) {
-      if (combosOfClass(hand).some((id) => row.comboOverrides[id] !== undefined)) {
-        comboOverridden.add(hand);
-      }
-    }
-  }
+  const ctx: ResolveContext = { filters, filterCtx };
   return ALL_HANDS.map((hand) => {
+    let pinned = false;
     let live = 0;
     let start = 0;
     let follows = 0;
@@ -129,6 +126,7 @@ export function gridCells(
       start += w;
       follows += cont[id] ?? 0;
       shoves += shove?.[id] ?? 0;
+      if (row && w > 0 && !pinned && pinEffect(id, cls, row, ctx)) pinned = true;
       if (selected && w > 0 && inRow(id, cls, selected, filters, filterCtx)) inCategory += w;
     }
     const highlighted: boolean | null = selected ? inCategory > 0 : null;
@@ -141,7 +139,7 @@ export function gridCells(
       categoryShare: selected ? (start > 0 ? inCategory / start : 0) : null,
       categoryCombos: inCategory,
       rangeCombos: start,
-      overridden: row ? row.classOverrides[hand] !== undefined || comboOverridden.has(hand) : false,
+      overridden: pinned,
       shove: live > 0 ? Math.min(shoves, follows) / live : 0,
     };
   });
@@ -167,7 +165,8 @@ export type TableRow = {
 
 /** The ⚙ of a row: how many of its hands were touched and what really continues. */
 export type RowTweaks = {
-  /** Hands (13×13 cells) of the row with an override on any of its combos. */
+  /** Hands (13×13 cells) of the row with a combo set by hand to a weight the
+   * table rows would not give it (D153). */
   hands: number;
   /** Hands of the row in the counted range. */
   of: number;
@@ -219,6 +218,7 @@ export function tableModel(
   baseName: string | null = null,
 ): TableModel {
   const filterCtx = makeFilterContext(view.board, filters);
+  const ctx: ResolveContext = { filters, filterCtx };
   type Acc = {
     w: number;
     eqNum: number;
@@ -256,8 +256,7 @@ export function tableModel(
     follows += cont[id] ?? 0;
     hand = classOfCombo(id);
     fol = Math.min(w, cont[id] ?? 0);
-    touched =
-      !!row && (row.comboOverrides[id] !== undefined || row.classOverrides[hand] !== undefined);
+    touched = !!row && pinEffect(id, cls, row, ctx) !== null;
     const e = eq ? (eq[id] ?? Number.NaN) : Number.NaN;
     add(`cat:${cls.made}`, w, e);
     for (const d of cls.draws) if (d.id !== 'bdsd') add(`cat:${d.id}`, w, e);
@@ -331,6 +330,8 @@ export type ComboCell = {
   follows: number;
   /** Combo override of the edited EV row (0..100), if any. */
   override: number | undefined;
+  /** Set by hand to a weight the table rows would not give it (D153). */
+  pin: PinEffect | null;
   /** Why it continues (or not), for the tooltip. */
   reason: string;
 };
@@ -355,9 +356,11 @@ export function classCombos(
     const cls = view.classes.get(combo);
     const blocked = !cls || view.liveMask[combo] !== 1;
     let reason = 'bloqueado';
+    let pin: PinEffect | null = null;
     if (!blocked && cls && row) {
       const r = resolveComboWeight(combo, cls, row, ctx);
       reason = reasonText(r, filters);
+      if ((base[combo] ?? 0) > 0) pin = pinEffect(combo, cls, row, ctx);
     }
     return {
       combo,
@@ -368,6 +371,7 @@ export function classCombos(
       inRange: blocked ? 0 : (base[combo] ?? 0),
       follows: blocked ? 0 : (cont[combo] ?? 0),
       override: row?.comboOverrides[combo],
+      pin,
       reason,
     };
   });
@@ -456,7 +460,9 @@ export function holdsRule(combo: ComboId, rule: SuitRule): boolean {
     case 'suit':
       return suitOf(a) === rule.suit || suitOf(b) === rule.suit;
     case 'suits':
-      return rule.suits.length === 0 || rule.suits.includes(suitOf(a)) || rule.suits.includes(suitOf(b));
+      return (
+        rule.suits.length === 0 || rule.suits.includes(suitOf(a)) || rule.suits.includes(suitOf(b))
+      );
     case 'suited':
       return suitOf(a) === suitOf(b);
     case 'offsuit':
