@@ -75,7 +75,8 @@ import {
 import { EvPanel, type EvRowView } from './EvPanel';
 import type { StreetEquityRow } from './StreetEquityTable';
 import { CategoryTable } from './CategoryTable';
-import { GridLegend, SzGrid, type PaintStroke } from './SzGrid';
+import { GridLegend, SzGrid, TypeLegend, type PaintStroke } from './SzGrid';
+import { PreflopRangePanel } from './PreflopRangePanel';
 import { GridEditBar } from './GridEditBar';
 import { ExportRangeDialog, ImportRangeDialog } from './RangeIODialog';
 import { buildTestHand, DEFAULT_TEST_HAND, type TestHandValues } from './testHand';
@@ -196,6 +197,10 @@ export default function SopranozillaPage() {
       })),
     );
   const editingStart = gridTarget === 'start';
+  // D157: «Rango preflop» on the flop = the preflop range selector.
+  const preflopMode = editingStart && activeStreet === 'flop';
+  const villainPreflop = useAnalyzerStore((s) => s.villainPreflop);
+  const preflopRange = preflopWeights(villainPreflop);
   const loadHand = useAnalyzerStore((s) => s.loadHand);
   const setActiveStreet = useAnalyzerStore((s) => s.setActiveStreet);
   const selectRow = useAnalyzerStore((s) => s.selectRow);
@@ -1609,9 +1614,35 @@ export default function SopranozillaPage() {
               onHover={setHovered}
               onOpen={(h) => setOpenHand((o) => (o === h ? null : h))}
               openHand={openHand}
+              byType={preflopMode}
             />
-            {!vbOn && !eqOn && (
-              <GridLegend shove={!!shoveLayer && !editingStart} rowLabel={highlightLabel} />
+            {!vbOn && !eqOn &&
+              (preflopMode ? (
+                <TypeLegend />
+              ) : (
+                <GridLegend shove={!!shoveLayer && !editingStart} rowLabel={highlightLabel} />
+              ))}
+            {preflopMode && !vbOn && !eqOn && (
+              <PreflopRangePanel
+                key={`${hand.hero.join()}|${view.board.join()}`}
+                weights={preflopRange}
+                brush={brush}
+                onCheckpoint={checkpoint}
+                onReplace={(w) => {
+                  replaceStart('flop', w);
+                  persistPreflop();
+                }}
+                onAdd={(hands) => {
+                  editStart(
+                    'flop',
+                    hands.flatMap((h) =>
+                      combosOfClass(h).map((combo) => ({ combo, weight: brush / 100 })),
+                    ),
+                    view.start,
+                  );
+                  persistPreflop();
+                }}
+              />
             )}
             <HoverCombos
               hand={hoveredCell && hoveredCell.live > 0 ? hoveredCell.hand : null}

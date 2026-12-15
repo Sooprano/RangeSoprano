@@ -20,6 +20,13 @@ const GREY = 'rgb(148 163 184 / 0.45)';
 /** «Valor / Farol»: the part of the range not shown (folded), barely there. */
 const FAINT = 'rgb(148 163 184 / 0.14)';
 
+/** «Rango preflop» (D157): each hand type in its own color, pale when out of the range. */
+const TYPE_RGB: Record<HandCategory, string> = {
+  pair: '59 130 246',
+  suited: '250 204 21',
+  offsuit: '239 68 68',
+};
+
 const EMPTY_BG: Record<HandCategory, string> = {
   pair: 'bg-cell-empty-pair',
   suited: 'bg-cell-empty-suited',
@@ -47,6 +54,8 @@ type CellProps = {
   eqVal: number | null;
   /** Highlight in a pie color instead of violet (D150: hovering a pie slice). */
   ringHex: string | null;
+  /** Colors by hand type (pairs / suited / offsuit) instead of amber (D157). */
+  typed: boolean;
 };
 
 const Cell = memo(function Cell({
@@ -64,11 +73,14 @@ const Cell = memo(function Cell({
   vbBluff,
   eqVal,
   ringHex,
+  typed,
 }: CellProps) {
   const f = Math.round(follows * 1000) / 10;
   const r = Math.round(inRange * 1000) / 10;
   const s = Math.min(f, Math.round(shove * 1000) / 10);
   let background: string | undefined;
+  const kind = categoryOf(hand);
+  const typeColor = typed ? TYPE_RGB[kind] : null;
   const matrix = eqVal !== null;
   const eqShown = matrix && Number.isFinite(eqVal);
   if (eqShown) {
@@ -80,6 +92,10 @@ const Cell = memo(function Cell({
     const t = v + Math.round(vbTie * 1000) / 10;
     const b = Math.min(t + Math.round(vbBluff * 1000) / 10, 100);
     background = `linear-gradient(to right, ${VB_COLORS.value} 0 ${v}%, ${VB_COLORS.tie} ${v}% ${t}%, ${VB_COLORS.bluff} ${t}% ${b}%, ${FAINT} ${b}% ${Math.max(b, r)}%, transparent ${Math.max(b, r)}% 100%)`;
+  } else if (typeColor) {
+    if (live > 0 && r > 0) {
+      background = `linear-gradient(to right, rgb(${typeColor}) 0 ${r}%, transparent ${r}% 100%)`;
+    }
   } else if (live > 0 && r > 0) {
     background = `linear-gradient(to right, ${ROSE} 0 ${s}%, ${AMBER} ${s}% ${f}%, ${GREY} ${f}% ${r}%, transparent ${r}% 100%)`;
   }
@@ -91,12 +107,18 @@ const Cell = memo(function Cell({
       aria-label={`${hand}: ${(inRange * 100).toFixed(0)}% en rango, ${(follows * 100).toFixed(0)}% sigue${overridden ? ', peso puesto a mano' : ''}`}
       className={cn(
         'relative flex aspect-square min-w-0 items-center justify-center rounded-[3px] text-[10px] font-medium leading-none transition-opacity sm:text-[11px]',
-        EMPTY_BG[categoryOf(hand)],
+        !typeColor && EMPTY_BG[kind],
         // Dark text on amber (white on amber is hard to read); white on the grey
         // "in range" part; muted on empty cells. The equity matrix: dark text
         // on its colors, blank cells (not in the range) faded out.
         eqShown
           ? 'flex-col font-semibold text-slate-950'
+          : typeColor
+            ? inRange >= 0.5
+              ? kind === 'suited'
+                ? 'font-semibold text-slate-950'
+                : 'font-semibold text-white'
+              : 'text-content-muted'
           : matrix
             ? 'text-content-muted opacity-40'
             : follows >= 0.5
@@ -113,6 +135,7 @@ const Cell = memo(function Cell({
       )}
       style={{
         ...(background ? { backgroundImage: background } : {}),
+        ...(typeColor ? { backgroundColor: `rgb(${typeColor} / 0.16)` } : {}),
         ...(highlighted === true && ringHex ? { boxShadow: `inset 0 0 0 2px ${ringHex}` } : {}),
       }}
     >
@@ -176,6 +199,8 @@ type SzGridProps = {
   eqMatrix?: ReadonlyMap<HandNotation, number> | null;
   /** Color of the highlighted hands (a hovered pie slice); default violet. */
   highlightHex?: string | null;
+  /** «Rango preflop» (D157): colors by hand type. */
+  byType?: boolean;
 };
 
 function handAt(e: PointerEvent<HTMLDivElement>): HandNotation | null {
@@ -199,6 +224,7 @@ export function SzGrid({
   vb = null,
   eqMatrix = null,
   highlightHex = null,
+  byType = false,
 }: SzGridProps) {
   const painting = useRef<{ stroke: PaintStroke } | null>(null);
 
@@ -274,6 +300,7 @@ export function SzGrid({
           vbBluff={vb?.get(c.hand)?.bluff ?? 0}
           eqVal={eqMatrix ? (eqMatrix.get(c.hand) ?? Number.NaN) : null}
           ringHex={vb || eqMatrix ? null : highlightHex}
+          typed={byType && !vb && !eqMatrix}
         />
       ))}
     </div>
@@ -281,6 +308,21 @@ export function SzGrid({
 }
 
 /** One line under the grid: what its colors and marks mean (D153). */
+/** The legend of the «Rango preflop» grid (D157). */
+export function TypeLegend() {
+  const sw = (rgb: string) => (
+    <span aria-hidden className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: `rgb(${rgb})` }} />
+  );
+  return (
+    <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-content-muted">
+      <span className="inline-flex items-center gap-1">{sw(TYPE_RGB.pair)} pares</span>
+      <span className="inline-flex items-center gap-1">{sw(TYPE_RGB.suited)} suited</span>
+      <span className="inline-flex items-center gap-1">{sw(TYPE_RGB.offsuit)} offsuit</span>
+      <span>claro = fuera del rango · el ancho = peso</span>
+    </p>
+  );
+}
+
 export function GridLegend({
   shove = false,
   rowLabel = null,

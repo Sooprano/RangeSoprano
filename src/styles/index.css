@@ -273,3 +273,64 @@
 .sz-scroll:hover {
   scrollbar-color: rgb(148 163 184 / 0.4) transparent;
 }
+
+/* Sopranozilla's two-handle bar (preflop range %): two range inputs on top
+   of each other; only their thumbs take the pointer. */
+.sz-dual {
+  position: relative;
+  height: 1.25rem;
+}
+.sz-dual input[type='range'] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  margin: 0;
+  background: transparent;
+  pointer-events: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.sz-dual input[type='range']::-webkit-slider-runnable-track {
+  height: 1.25rem;
+  background: transparent;
+}
+.sz-dual input[type='range']::-moz-range-track {
+  background: transparent;
+}
+.sz-dual input[type='range']::-webkit-slider-thumb {
+  pointer-events: auto;
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+  border-radius: 9999px;
+  border: 2px solid #fff;
+  cursor: pointer;
+}
+.sz-dual input[type='range']::-moz-range-thumb {
+  pointer-events: auto;
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  border: 2px solid #fff;
+  cursor: pointer;
+}
+.sz-dual .sz-dual-lo::-webkit-slider-thumb {
+  background: rgb(244 63 94);
+}
+.sz-dual .sz-dual-lo::-moz-range-thumb {
+  background: rgb(244 63 94);
+}
+.sz-dual .sz-dual-hi::-webkit-slider-thumb {
+  background: rgb(56 189 248);
+}
+.sz-dual .sz-dual-hi::-moz-range-thumb {
+  background: rgb(56 189 248);
+}
+.sz-dual input[type='range']:focus-visible {
+  outline: none;
+}
+.sz-dual input[type='range']:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px rgb(167 139 250 / 0.7);
+}
