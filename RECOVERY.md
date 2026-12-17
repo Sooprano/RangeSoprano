@@ -14,6 +14,7 @@
 | Hito | Hash |
 |---|---|
 | Fase 69 — Sopranozilla: líneas (`engine/lines.ts`, `streetView(…, path)`, `setLine`/`addLine`/`removeLine`, «En la línea» / «Usar en la línea» / «En la mano»), bote y stack por línea, árbol de líneas (`ui/LinesPanel.tsx`, `lines` en `savedStreets`), historial Original vs Línea analizada (`adapters/handLog.ts` en `meta.log`, `ui/lineHistory.ts`, `ui/HistoryPanel.tsx`) y columna propia del círculo con ≥ 1480 px. D166–D169. | `269fb9f` → `2c2b704` |
+| Fase 69b — Sopranozilla: elegir una fila es elegir la línea (sin «Usar en la línea»), árbol entero estilo solver (`lineTree`/`lineTreeEv`, `ui/LineTree.tsx`, reemplaza `ui/LinesPanel.tsx` y las 6 líneas guardadas) y barra «Tu línea» (`ui/LineBar.tsx`). D170–D172. | `0df7e28` → `ff8c913` |
 | Fase 68 — Sopranozilla: grid filtrado de solo lectura con botón «Pintar» (`SzGrid viewOnly`, `paintOn` en la página, `GridEditBar`), definición bajo el grid (`Tip hover={false}`, `highlightDefinition`) y nota del «—» en Draws. D163–D165. | `d368a6c` → `0b5f64d` |
 | Fase 67b — Sopranozilla: peso de la ventana de la categoría en degradado rosa 0 → ámbar 50 → verde 100 (`weightColor` en `CategoryWeightPanel`). D162. | `1c23af7` → `43a8798` |
 | Fase 67 — Sopranozilla: clic en una categoría abre su ventana (`clickRow`/`closeWeights`, `paintCell(…, only)`; el grid grande pinta la mano entera) + peso en pastilla oscura en `CategoryWeightPanel`. D160–D161. | `71e0800` → `457ee13` |
