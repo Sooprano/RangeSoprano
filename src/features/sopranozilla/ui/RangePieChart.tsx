@@ -6,11 +6,16 @@ import { cn } from '@/lib/cn';
 import { combos as fmtCombos, pct } from './format';
 import { pieArcs, sliceHex, sliceLabel, type PieSliceKey, type RangePie } from './rangePie';
 
+/** Under the grid: circle and legend side by side. */
 const SIZE = 180;
-const R = SIZE / 2 - 2;
-const C = SIZE / 2;
+/**
+ * Its own column on a wide screen (D174): drawn at this size and scaled to
+ * fill the column (about ¾ of the grid, as in the reference tool), legend
+ * below in two columns.
+ */
+const BIG = 300;
 
-function arcPath(from: number, to: number, r: number): string {
+function arcPath(from: number, to: number, r: number, C: number): string {
   // Angles in turns (0..1), clockwise from 12 o'clock.
   const pt = (t: number) => {
     const a = 2 * Math.PI * t - Math.PI / 2;
@@ -26,24 +31,28 @@ type Props = {
   title: string;
   hovered: PieSliceKey | null;
   onHover: (key: PieSliceKey | null) => void;
+  /** Its own column (D174): a bigger circle with the legend below it. */
+  big?: boolean;
 };
 
-export function RangePieChart({ pie, title, hovered, onHover }: Props) {
+export function RangePieChart({ pie, title, hovered, onHover, big = false }: Props) {
   if (pie.total <= 0) return null;
   const arcs = pieArcs(pie.slices);
+  const size = big ? BIG : SIZE;
+  const C = size / 2;
+  const R = C - 2;
   return (
-    <div className="mt-3 rounded-xl border border-border bg-surface/40 p-3">
+    <div className={cn('rounded-xl border border-border bg-surface/40 p-3', !big && 'mt-3')}>
       <p className="mb-2 text-[11px] text-content-muted">
         {title}: <span className="text-content">por fuerza de mano</span> · gris oscuro = foldea
       </p>
-      <div className="flex items-center gap-2">
+      <div className={cn('flex gap-2', big ? 'flex-col items-center gap-3' : 'items-center')}>
         <svg
-          width={SIZE}
-          height={SIZE}
-          viewBox={`0 0 ${SIZE} ${SIZE}`}
+          {...(big ? { width: '100%' } : { width: size, height: size })}
+          viewBox={`0 0 ${size} ${size}`}
           role="img"
           aria-label={`${title}: ${arcs.map((a) => `${sliceLabel(a.key)} ${pct(a.share)}`).join(', ')}`}
-          className="shrink-0"
+          className={cn('shrink-0', big && 'h-auto max-w-[22rem]')}
           onMouseLeave={() => onHover(null)}
         >
           {arcs.map((a) =>
@@ -59,7 +68,7 @@ export function RangePieChart({ pie, title, hovered, onHover }: Props) {
             ) : (
               <path
                 key={a.key}
-                d={arcPath(a.from, a.to, R)}
+                d={arcPath(a.from, a.to, R, C)}
                 fill={sliceHex(a.key)}
                 stroke="rgb(15 23 42 / 0.6)"
                 strokeWidth={hovered === a.key ? 2 : 0.75}
@@ -81,7 +90,10 @@ export function RangePieChart({ pie, title, hovered, onHover }: Props) {
                   y={C + r * Math.sin(mid)}
                   textAnchor="middle"
                   dominantBaseline="central"
-                  className="pointer-events-none fill-white text-[12px] font-semibold tabular-nums"
+                  className={cn(
+                    'pointer-events-none fill-white font-semibold tabular-nums',
+                    big ? 'text-[15px]' : 'text-[12px]',
+                  )}
                   style={{ paintOrder: 'stroke', stroke: 'rgb(0 0 0 / 0.55)', strokeWidth: 2 }}
                 >
                   {Math.round(a.share * 100)}%
@@ -89,7 +101,12 @@ export function RangePieChart({ pie, title, hovered, onHover }: Props) {
               );
             })}
         </svg>
-        <ul className="min-w-0 flex-1 text-[10px] leading-tight">
+        <ul
+          className={cn(
+            'min-w-0 leading-tight',
+            big ? 'grid w-full grid-cols-2 gap-x-2 text-[12px]' : 'flex-1 text-[10px]',
+          )}
+        >
           {arcs.map((a) => (
             <li key={a.key}>
               <button
@@ -106,12 +123,14 @@ export function RangePieChart({ pie, title, hovered, onHover }: Props) {
               >
                 <span
                   aria-hidden
-                  className="h-2 w-2 shrink-0 rounded-sm"
+                  className={cn('shrink-0 rounded-sm', big ? 'h-2.5 w-2.5' : 'h-2 w-2')}
                   style={{ backgroundColor: sliceHex(a.key) }}
                 />
                 <span className="truncate text-content-muted">{sliceLabel(a.key)}</span>
                 <span className="ml-auto text-content">{pct(a.share)}</span>
-                <span className="w-10 text-right text-content-muted">{fmtCombos(a.combos)}</span>
+                {!big && (
+                  <span className="w-10 text-right text-content-muted">{fmtCombos(a.combos)}</span>
+                )}
               </button>
             </li>
           ))}

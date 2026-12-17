@@ -169,7 +169,7 @@ const noop = () => {};
  * MEDIUM_MIN the grid sits next to the table and the calculator goes below.
  */
 const WIDE_MIN = 1050;
-/** From here the range circle gets its own column next to the table (D169). */
+/** From here the range circle gets its own column, left of everything (D169, D174). */
 const XWIDE_MIN = 1480;
 const MEDIUM_MIN = 720;
 /** Grid and calculator stay in view while scrolling the table. */
@@ -1408,10 +1408,12 @@ export default function SopranozillaPage() {
     markRow(target, mark);
   };
 
-  // The range circle (D150): under the grid, or with room its own column (D169).
+  // The range circle (D150): under the grid, or with room its own column at
+  // the far left, bigger (D169, D174).
   const pieNode =
     pie && !vbOn && !eqOn ? (
       <RangePieChart
+        big={xwide}
         pie={pie}
         title={
           baseName
@@ -1761,11 +1763,13 @@ export default function SopranozillaPage() {
             'grid gap-3',
             layout === 'wide' &&
               (xwide
-                ? 'grid-cols-[minmax(20rem,24rem)_minmax(26rem,1fr)_minmax(15rem,18rem)_minmax(18rem,22rem)]'
+                ? 'grid-cols-[minmax(18rem,22rem)_minmax(20rem,24rem)_minmax(26rem,1fr)_minmax(18rem,26rem)]'
                 : 'grid-cols-[minmax(20rem,24rem)_minmax(26rem,1fr)_18rem]'),
             layout === 'medium' && 'grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)]',
           )}
         >
+          {/* With room the circle leads the row, as in the reference tool (D174). */}
+          {xwide && <div className={cn('min-w-0', STICKY_COLUMN)}>{pieNode}</div>}
           {/* Sticky so the grid stays in view while scrolling the category table. */}
           <div className={cn('min-w-0', layout !== 'narrow' && STICKY_COLUMN)}>
             <BoardStrip
@@ -2011,7 +2015,6 @@ export default function SopranozillaPage() {
               onOpenWeights={openWeights}
             />
           </div>
-          {xwide && <div className={cn('min-w-0', STICKY_COLUMN)}>{pieNode}</div>}
           {layout === 'wide' && <div className={cn('min-w-0', STICKY_COLUMN)}>{evPanel}</div>}
         </div>
         {layout !== 'wide' && <div className="mt-3">{evPanel}</div>}
