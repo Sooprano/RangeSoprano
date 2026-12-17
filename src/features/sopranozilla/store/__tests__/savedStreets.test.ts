@@ -45,7 +45,7 @@ beforeEach(() => {
 describe('saved filtering (D148)', () => {
   it('a reload gets every street back as it was left', () => {
     store().addBetSize(50);
-    store().setPlayedRow('flop', 'bet-50');
+    store().selectRow('bet-50');
     const flopView = selectStreetView(store(), 'flop', [])!;
     store().applyRowWeight(TOP_PAIR, 0, targetCombos(flopView, TOP_PAIR, []));
     store().setActiveStreet('turn');

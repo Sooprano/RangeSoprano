@@ -1,4 +1,4 @@
-// Lines (D166–D167): the range and the pot follow the line, and the EV of a
+// Lines (D166–D167, D171): the range and the pot follow the line, and the EV of a
 // line is computed backwards. Invented hand, no real players.
 
 import { describe, expect, it } from 'vitest';
@@ -7,7 +7,17 @@ import { streetView, type ChainInput, type StreetState } from '../chain';
 import { COMBO_COUNT, weightsFromHandRange } from '../combos';
 import type { Street } from '../equity';
 import { betEv } from '../ev';
-import { lineEv, lineInvest, lineStreets, splitStreet, type LineStreetRef } from '../lines';
+import {
+  lineEv,
+  lineInvest,
+  lineStreets,
+  lineTree,
+  lineTreeEv,
+  pathKey,
+  treeNodes,
+  villainAnswer,
+  type LineStreetRef,
+} from '../lines';
 import { emptyActionRow, fullActionRow, type ActionRowState } from '../weights';
 
 function cards(text: string): CardId[] {
@@ -199,18 +209,67 @@ describe('EV of a line, backwards (D167)', () => {
   });
 });
 
-describe('where lines split', () => {
-  it('is the first street where they take different rows', () => {
-    const streets: Street[] = ['flop', 'turn', 'river'];
-    expect(
-      splitStreet(
-        [
-          { flop: 'bet-33', turn: 'check', river: 'bet-33' },
-          { flop: 'bet-33', turn: 'bet-33', river: 'bet-50' },
-        ],
-        streets,
-      ),
-    ).toBe('turn');
-    expect(splitStreet([{ flop: 'bet-33', turn: 'check' }], streets)).toBe('flop');
+describe('the line tree (D171)', () => {
+  const pots = { flop: 10, turn: 16.6, river: 27.56 };
+  // Hero's equity differs per combo so the rows do not tie.
+  const table = new Float64Array(COMBO_COUNT).map((_, id) => 0.3 + ((id * 7) % 11) / 20);
+  const tables = { flop: table, turn: table, river: table };
+  const paths = (): { flop: string; turn: string; river: string }[] => {
+    const rows = ['check', 'bet-33', 'bet-50'];
+    return rows.flatMap((f) =>
+      rows.flatMap((t) => rows.map((r) => ({ flop: f, turn: t, river: r }))),
+    );
+  };
+
+  it('every row of every street is a branch, each range computed along its line', () => {
+    const inp = input(pots);
+    const root = lineTree(inp, REFS)!;
+    expect(root.edges.map((e) => e.here.rowId)).toEqual(['check', 'bet-33', 'bet-50']);
+    // 1 flop node, 3 turn nodes, 9 river nodes.
+    expect(treeNodes(root)).toHaveLength(13);
+    for (const p of paths()) {
+      const turnNode = root.edges.find((e) => e.here.rowId === p.flop)!.child!;
+      const riverNode = turnNode.edges.find((e) => e.here.rowId === p.turn)!.child!;
+      const leaf = riverNode.edges.find((e) => e.here.rowId === p.river)!;
+      const ls = lineStreets(inp, p, REFS);
+      expect([...riverNode.view.start]).toEqual([...ls[2]!.view.start]);
+      expect(leaf.here.pot).toBeCloseTo(ls[2]!.pot!, 9);
+      expect(leaf.here.cont).toBeCloseTo(ls[2]!.cont, 9);
+      expect(leaf.child).toBeNull();
+    }
+  });
+
+  it('the EV of a branch is the best line below it; the best path takes the best row', () => {
+    const inp = input(pots);
+    const root = lineTree(inp, REFS);
+    const tree = lineTreeEv(root, {}, tables);
+    expect(tree.pending).toBe(false);
+    expect(tree.unit).toBe('bb');
+    for (const flop of ['check', 'bet-33', 'bet-50']) {
+      const below = paths()
+        .filter((p) => p.flop === flop)
+        .map((p) => lineEv(lineStreets(inp, p, REFS), {}, tables).nodes[0]!.restEv);
+      expect(tree.ev.get(pathKey({ flop }))).toBeCloseTo(Math.max(...below), 9);
+    }
+    const all = paths().map((p) => ({
+      p,
+      ev: lineEv(lineStreets(inp, p, REFS), {}, tables).nodes[0]!.restEv,
+    }));
+    const top = all.reduce((a, b) => (b.ev > a.ev ? b : a));
+    expect(tree.bestPath).toEqual(top.p);
+    expect(tree.best.get(pathKey({}))).toBe(top.p.flop);
+  });
+
+  it('missing equity leaves the tree pending', () => {
+    expect(lineTreeEv(lineTree(input(pots), REFS), {}, {}).pending).toBe(true);
+  });
+
+  it('the villain folds what does not go on vs a bet; a check has no answer', () => {
+    const root = lineTree(input(pots), REFS)!;
+    const [check, bet] = root.edges;
+    expect(villainAnswer(check!.here)).toBeNull();
+    const a = villainAnswer(bet!.here)!;
+    expect(a.goOn).toBeCloseTo(bet!.here.cont / bet!.here.total, 9);
+    expect(a.fold + a.goOn).toBeCloseTo(1, 9);
   });
 });

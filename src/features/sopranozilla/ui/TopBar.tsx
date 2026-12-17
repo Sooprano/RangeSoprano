@@ -39,6 +39,8 @@ type Props = {
   onEditCards?: () => void;
   /** Buttons next to the street tabs (line tree, history: D167, D168). */
   tools?: ReactNode;
+  /** «Tu línea» across the bottom (D172). */
+  line?: ReactNode;
 };
 
 /** Cards that open «Editar cartas» on click. */
@@ -136,6 +138,8 @@ export function TopBar(p: Props) {
       <div className="shrink-0 overflow-x-auto border-border xl:border-l xl:pl-3">
         <StreetEquityTable rows={p.streetEquity} />
       </div>
+
+      {p.line && <div className="basis-full">{p.line}</div>}
     </section>
   );
 }

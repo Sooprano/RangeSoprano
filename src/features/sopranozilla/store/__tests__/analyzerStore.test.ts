@@ -13,7 +13,6 @@ vi.mock('../../presets', async (importOriginal) => {
   return { ...actual, PRESETS_ENABLED: true, ACTIVE_PRESETS: actual.DEFAULT_PRESETS };
 });
 
-
 function cards(text: string): CardId[] {
   const out = parseCards(text);
   if (!out) throw new Error(`bad cards: ${text}`);
@@ -148,14 +147,25 @@ describe('analyzer store', () => {
     expect(store().streets.river.playedRow).toBe('bet-33');
   });
 
-  it('selecting a row never changes the played row; "Marcar como jugada" does', () => {
+  it('choosing a row is choosing the line; a re-raise keeps its raise as the line (D170)', () => {
     load();
     store().selectRow('bet-75');
-    expect(store().streets.flop.playedRow).toBe('bet-33');
-    store().setPlayedRow('flop', 'bet-75');
+    expect(store().streets.flop.selectedRow).toBe('bet-75');
     expect(store().streets.flop.playedRow).toBe('bet-75');
+    store().setMode('villain');
+    store().selectRow('reraise-3');
+    expect(store().streets.flop.selectedRow).toBe('reraise-3');
+    expect(store().streets.flop.playedRow).toBe('raise-3');
     store().setPlayedRow('flop', 'nope');
-    expect(store().streets.flop.playedRow).toBe('bet-75');
+    expect(store().streets.flop.playedRow).toBe('raise-3');
+  });
+
+  it('removing the size of the line sends the line back to check (D170)', () => {
+    load();
+    store().selectRow('bet-75');
+    expect(store().removeRow('bet-75')).toBe(true);
+    expect(store().streets.flop.playedRow).toBe('check');
+    expect(store().streets.flop.selectedRow).toBe('check');
   });
 });
 
@@ -181,7 +191,8 @@ describe('memoized street view', () => {
     load();
     const before = selectStreetView(store(), 'turn', NONE)!;
     store().selectRow('check');
-    store().clearSelectedRow(); // "check" is selected but "bet-33" is played
+    store().setPlayedRow('flop', 'bet-33');
+    store().clearSelectedRow(); // "check" is edited but "bet-33" is the line
     const same = selectStreetView(store(), 'turn', NONE)!;
     expect([...same.start]).toEqual([...before.start]);
 

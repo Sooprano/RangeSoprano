@@ -1,15 +1,9 @@
-// The line on screen and the kept lines (D166, D167).
+// The line on screen (D166) and older saves with kept lines (D167, D171).
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import { parseCards, type CardId } from '../../engine/cards';
 import { weightsFromHandRange } from '../../engine/combos';
-import {
-  currentLine,
-  MAX_LINES,
-  potRefRow,
-  resetAnalyzerStore,
-  useAnalyzerStore,
-} from '../analyzerStore';
+import { currentLine, potRefRow, resetAnalyzerStore, useAnalyzerStore } from '../analyzerStore';
 import { parseSavedStreets } from '../savedStreets';
 
 const store = () => useAnalyzerStore.getState();
@@ -58,27 +52,22 @@ describe('«Analizar esta línea» (D166)', () => {
   });
 });
 
-describe('kept lines (D167)', () => {
-  it('at most MAX_LINES, no repeats, removable, gone with a new hand', () => {
-    expect(store().addLine({ flop: 'check', turn: 'check', river: 'check' })).toBe(true);
-    expect(store().addLine({ flop: 'check', turn: 'check', river: 'check' })).toBe(false);
-    for (let i = 1; i < MAX_LINES; i++) {
-      expect(store().addLine({ flop: 'check', turn: 'check', river: `bet-${i}` })).toBe(true);
-    }
-    expect(store().addLine({ flop: 'bet-33' })).toBe(false);
-    store().removeLine(0);
-    expect(store().lines).toHaveLength(MAX_LINES - 1);
-    store().loadHand(hand, weightsFromHandRange('AA'));
-    expect(store().lines).toEqual([]);
-  });
-
-  it('are saved with the street filtering (and older saves still load)', () => {
+describe('saves with kept lines (D167, D171)', () => {
+  it('still load: the lines are read and ignored, the tree shows every line', () => {
     const s = store();
     const saved = { version: 1, key: 'k', activeStreet: 'flop', streets: s.streets };
     expect(parseSavedStreets(JSON.parse(JSON.stringify(saved)))).not.toBeNull();
     const withLines = { ...saved, lines: [{ flop: 'check', turn: 'bet-50' }] };
-    expect(parseSavedStreets(JSON.parse(JSON.stringify(withLines)))?.lines).toEqual([
-      { flop: 'check', turn: 'bet-50' },
-    ]);
+    expect(parseSavedStreets(JSON.parse(JSON.stringify(withLines)))).not.toBeNull();
+  });
+});
+
+describe('older saves edit the line (D170)', () => {
+  it('a row edited off the line comes back as the line\'s row', () => {
+    const s = store();
+    const flop = { ...s.streets.flop, selectedRow: 'check', playedRow: 'bet-33' };
+    store().restoreStreets({ ...s.streets, flop }, 'flop');
+    expect(store().streets.flop.selectedRow).toBe('bet-33');
+    expect(store().streets.flop.playedRow).toBe('bet-33');
   });
 });

@@ -1,4 +1,4 @@
-// Lines (D166–D168): a line is the row Hero (or the call / raise in
+// Lines (D166–D168, D171): a line is the row Hero (or the call / raise in
 // «Villano apuesta») goes on with on every street. Pure TS.
 //
 //   · the range each street starts with follows the line (`streetView` with
@@ -117,6 +117,66 @@ function onRecord(
   return !(row?.kind === 'bet' && ref.recordedResponse === 'raise');
 }
 
+/** Pot and stack carried from one street of a line to the next. */
+type Carry = { pot: number | undefined; stack: number | null; fromLine: boolean };
+
+function startCarry(input: ChainInput, refs: Partial<Record<Street, LineStreetRef>>): Carry {
+  return {
+    pot: input.hand.pots?.flop,
+    stack: refs.flop?.effStackBb ?? input.hand.stacks?.flop ?? null,
+    fromLine: false,
+  };
+}
+
+/** One street of a line: its range (`view`, chained along the line) with one row. */
+function streetOf(view: StreetView, input: ChainInput, rowId: string, carry: Carry): LineStreet {
+  const st = input.streets[view.street];
+  const row = st.actionRows.find((r) => r.id === rowId);
+  const passes = st.invertedRows?.includes(rowId) ? view.inverse[rowId] : view.rows[rowId];
+  return {
+    street: view.street,
+    rowId,
+    row,
+    view,
+    pot: carry.pot,
+    stack: carry.stack,
+    potFromLine: carry.fromLine,
+    total: sum(view.start),
+    cont: passes ? sum(passes) : 0,
+  };
+}
+
+/** Pot and stack of the next street; null when the line ends on this row (fold). */
+function nextCarry(
+  input: ChainInput,
+  refs: Partial<Record<Street, LineStreetRef>>,
+  s: LineStreet,
+  next: Street,
+  carry: Carry,
+): Carry | null {
+  const st = input.streets[s.street];
+  const invest = lineInvest(s.row, carry.pot ?? 0, st.villainBetPct ?? 0, carry.stack);
+  if (invest === null) return null;
+  const handPot = input.hand.pots?.[next];
+  const typedStack = refs[next]?.effStackBb ?? null;
+  if (!carry.fromLine && onRecord(s.rowId, s.row, refs[s.street]) && handPot !== undefined) {
+    return {
+      pot: handPot,
+      stack: typedStack ?? input.hand.stacks?.[next] ?? null,
+      fromLine: false,
+    };
+  }
+  if (carry.pot !== undefined) {
+    return {
+      pot: carry.pot + 2 * invest,
+      stack: typedStack ?? (carry.stack !== null ? Math.max(0, carry.stack - invest) : null),
+      fromLine: true,
+    };
+  }
+  // No pot to build on: the hand's own (typed) pot, if any.
+  return { pot: handPot, stack: typedStack ?? input.hand.stacks?.[next] ?? null, fromLine: false };
+}
+
 /**
  * Every street of a line, in order: its range, pot and stack. The line stops
  * after a row that ends the hand (fold) or where the board ends.
@@ -128,47 +188,18 @@ export function lineStreets(
 ): LineStreet[] {
   const out: LineStreet[] = [];
   const streets = availableStreets(input.hand);
-  let pot: number | undefined = input.hand.pots?.flop;
-  let stack: number | null = refs.flop?.effStackBb ?? input.hand.stacks?.flop ?? null;
-  let fromLine = false;
+  let carry = startCarry(input, refs);
   for (let i = 0; i < streets.length; i++) {
     const street = streets[i]!;
     const view = streetView(input, street, path);
     if (!view) break;
-    const st = input.streets[street];
-    const rowId = path[street] ?? st.playedRow;
-    const row = st.actionRows.find((r) => r.id === rowId);
-    const total = sum(view.start);
-    const passes = st.invertedRows?.includes(rowId) ? view.inverse[rowId] : view.rows[rowId];
-    out.push({
-      street,
-      rowId,
-      row,
-      view,
-      pot,
-      stack,
-      potFromLine: fromLine,
-      total,
-      cont: passes ? sum(passes) : 0,
-    });
+    const s = streetOf(view, input, path[street] ?? input.streets[street].playedRow, carry);
+    out.push(s);
     const next = streets[i + 1];
     if (!next) break;
-    const invest = pot !== undefined ? lineInvest(row, pot, st.villainBetPct ?? 0, stack) : 0;
-    if (invest === null) break;
-    const handPot = input.hand.pots?.[next];
-    const typedStack = refs[next]?.effStackBb ?? null;
-    if (!fromLine && onRecord(rowId, row, refs[street]) && handPot !== undefined) {
-      pot = handPot;
-      stack = typedStack ?? input.hand.stacks?.[next] ?? null;
-    } else if (pot !== undefined) {
-      fromLine = true;
-      pot = pot + 2 * invest;
-      stack = typedStack ?? (stack !== null ? Math.max(0, stack - invest) : null);
-    } else {
-      // No pot to build on: the hand's own (typed) pot, if any.
-      pot = handPot;
-      stack = typedStack ?? input.hand.stacks?.[next] ?? null;
-    }
+    const c = nextCarry(input, refs, s, next, carry);
+    if (!c) break;
+    carry = c;
   }
   return out;
 }
@@ -312,14 +343,184 @@ export function lineEv(
   return { nodes, pots, unit: inBb ? 'bb' : 'pot', pending };
 }
 
-/** First street where the lines do not all take the same row (or the first street). */
-export function splitStreet(lines: readonly LinePath[], streets: readonly Street[]): Street | null {
-  if (streets.length === 0) return null;
-  for (const s of streets) {
-    const ids = new Set(lines.map((l) => l[s]));
-    if (ids.size > 1) return s;
+// ── Line tree (D171) ─────────────────────────────────────────────────────────
+//
+// Every line Hero can take with the rows of each street (check and the bet
+// sizes; fold / call / raise in «Villano apuesta»), as a tree: one node per
+// street reached, one edge per row. Each street's range is computed once per
+// node (the rows of a street only differ in what goes on).
+
+export type LineTreeEdge = {
+  /** The street with this edge's row (its range, pot and stack). */
+  here: LineStreet;
+  /** The line up to this street, this row included. */
+  path: LinePath;
+  /** The next street, or null when the line ends (fold, last street). */
+  child: LineTreeNode | null;
+};
+
+export type LineTreeNode = {
+  street: Street;
+  /** Rows of the streets before this one. */
+  prefix: LinePath;
+  view: StreetView;
+  mode: 'hero' | 'villain';
+  /** «Villano apuesta»: his bet in % of the pot. */
+  villainBetPct: number;
+  edges: LineTreeEdge[];
+};
+
+/** Rows a street offers in the tree: those of its mode, a re-raise lives inside its raise. */
+function treeRows(input: ChainInput, street: Street): ActionRow[] {
+  const st = input.streets[street];
+  const mode = st.mode ?? 'hero';
+  return st.actionRows.filter((r) => (r.mode ?? 'hero') === mode && r.kind !== 'reraise');
+}
+
+export function lineTree(
+  input: ChainInput,
+  refs: Partial<Record<Street, LineStreetRef>>,
+): LineTreeNode | null {
+  const streets = availableStreets(input.hand);
+  const build = (i: number, prefix: LinePath, carry: Carry): LineTreeNode | null => {
+    const street = streets[i];
+    if (!street) return null;
+    const view = streetView(input, street, prefix);
+    if (!view) return null;
+    const st = input.streets[street];
+    const next = streets[i + 1];
+    const edges = treeRows(input, street).map((row): LineTreeEdge => {
+      const here = streetOf(view, input, row.id, carry);
+      const path: LinePath = { ...prefix, [street]: row.id };
+      const c = next ? nextCarry(input, refs, here, next, carry) : null;
+      return { here, path, child: c ? build(i + 1, path, c) : null };
+    });
+    return {
+      street,
+      prefix,
+      view,
+      mode: st.mode ?? 'hero',
+      villainBetPct: st.villainBetPct ?? 0,
+      edges,
+    };
+  };
+  return build(0, {}, startCarry(input, refs));
+}
+
+/** Every node of the tree, depth first. */
+export function treeNodes(root: LineTreeNode | null): LineTreeNode[] {
+  const out: LineTreeNode[] = [];
+  const walk = (n: LineTreeNode) => {
+    out.push(n);
+    for (const e of n.edges) if (e.child) walk(e.child);
+  };
+  if (root) walk(root);
+  return out;
+}
+
+/** Key of a (partial) line: its row per street. */
+export function pathKey(path: LinePath): string {
+  return STREETS.map((s) => path[s] ?? '').join('>');
+}
+
+export type LineTreeEv = {
+  /** EV of each edge (key = its path) from the start of its street, playing the best after. */
+  ev: Map<string, number>;
+  /** Best row of each node (key = its prefix), when it has more than one. */
+  best: Map<string, string>;
+  /** The line that takes the best row everywhere. */
+  bestPath: LinePath;
+  unit: LineEv['unit'];
+  pending: boolean;
+};
+
+/**
+ * EV of every edge (D171): the line's EV from that street (`lineEv`), taking
+ * after it the row with the highest EV on each later street. Every line's EV
+ * is `a + b × (EV of what follows)` with b ≥ 0, so the best of the leaves
+ * below an edge is the best play after it. NaN while an equity is missing.
+ */
+export function lineTreeEv(
+  root: LineTreeNode | null,
+  villainBetPcts: Partial<Record<Street, number>>,
+  tables: Partial<Record<Street, EqComboTable>>,
+): LineTreeEv {
+  const ev = new Map<string, number>();
+  let pending = false;
+  let unit: LineEv['unit'] = 'bb';
+  const walk = (node: LineTreeNode, trail: LineStreet[]) => {
+    for (const e of node.edges) {
+      const line = [...trail, e.here];
+      if (e.child) {
+        walk(e.child, line);
+        continue;
+      }
+      const r = lineEv(line, villainBetPcts, tables);
+      if (r.pending) pending = true;
+      unit = r.unit;
+      const upTo: LinePath = {};
+      line.forEach((s, i) => {
+        upTo[s.street] = s.rowId;
+        const k = pathKey(upTo);
+        const v = r.nodes[i]?.restEv ?? Number.NaN;
+        const old = ev.get(k);
+        ev.set(
+          k,
+          old === undefined
+            ? v
+            : Number.isNaN(old) || Number.isNaN(v)
+              ? Number.NaN
+              : Math.max(old, v),
+        );
+      });
+    }
+  };
+  if (root) walk(root, []);
+
+  const best = new Map<string, string>();
+  const bestPath: LinePath = {};
+  const pick = (node: LineTreeNode): LineTreeEdge | null => {
+    let top: LineTreeEdge | null = null;
+    let topEv = Number.NEGATIVE_INFINITY;
+    for (const e of node.edges) {
+      const v = ev.get(pathKey(e.path)) ?? Number.NaN;
+      if (Number.isFinite(v) && v > topEv + 1e-9) {
+        topEv = v;
+        top = e;
+      }
+    }
+    return top;
+  };
+  for (const node of treeNodes(root)) {
+    const top = node.edges.length > 1 ? pick(node) : null;
+    if (top) best.set(pathKey(node.prefix), top.here.rowId);
   }
-  return streets[0]!;
+  let node: LineTreeNode | null = root;
+  while (node) {
+    const top = pick(node);
+    if (!top) break;
+    bestPath[node.street] = top.here.rowId;
+    node = top.child;
+  }
+  return { ev, best, bestPath, unit, pending };
+}
+
+/**
+ * How the villain answers the edge's row: the share of his range that folds
+ * and that goes on (of all of it for a bet, of his betting range for a
+ * raise); null for a check, a call or a fold.
+ */
+export function villainAnswer(here: LineStreet): { fold: number; goOn: number } | null {
+  const kind = here.row?.kind;
+  let of: number;
+  if (kind === 'bet') of = here.total;
+  else if (kind === 'raise') {
+    const w = here.view.rows['call'];
+    of = w ? sum(w) : 0;
+  } else return null;
+  if (!(of > 0)) return null;
+  const goOn = Math.min(here.cont, of) / of;
+  return { fold: 1 - goOn, goOn };
 }
 
 /** Same rows on every street of `streets`. */

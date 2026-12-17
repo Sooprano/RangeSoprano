@@ -29,21 +29,21 @@ import { CATEGORY_INFO } from '../engine/categories';
 import {
   availableStreets,
   STREETS,
-  type ActionRow,
   type AnalyzerHandInput,
   type ChainInput,
-  type LinePath,
 } from '../engine/chain';
 import {
   lineEv,
   lineStreets,
+  lineTree,
+  lineTreeEv,
   maxWeights,
-  sameLine,
-  splitStreet,
+  treeNodes,
   type LineStreetRef,
 } from '../engine/lines';
 import type { Street } from '../engine/equity';
-import { LinesPanel, type TreeLine } from './LinesPanel';
+import { LineTree } from './LineTree';
+import { LineBar } from './LineBar';
 import { HistoryPanel } from './HistoryPanel';
 import { analyzedColumn, originalColumn, type HistoryInput } from './lineHistory';
 import { formatCard, type CardId } from '../engine/cards';
@@ -60,7 +60,6 @@ import {
   currentLine,
   isAllMarkedRow,
   isUnfilteredRow,
-  MAX_LINES,
   potRefRow,
   raiseRowId as raiseRowIdOf,
   reraiseRowId,
@@ -239,7 +238,6 @@ export default function SopranozillaPage() {
   const loadHand = useAnalyzerStore((s) => s.loadHand);
   const setActiveStreet = useAnalyzerStore((s) => s.setActiveStreet);
   const selectRow = useAnalyzerStore((s) => s.selectRow);
-  const setPlayedRow = useAnalyzerStore((s) => s.setPlayedRow);
   const addBetSize = useAnalyzerStore((s) => s.addBetSize);
   const setMode = useAnalyzerStore((s) => s.setMode);
   const setVillainBet = useAnalyzerStore((s) => s.setVillainBet);
@@ -468,10 +466,7 @@ export default function SopranozillaPage() {
       // A reload: each street's filtering as it was left (D148).
       const s = useAnalyzerStore.getState();
       const kept = s.hand ? readSavedStreets(handKey(s.hand, s.meta)) : null;
-      if (kept) {
-        s.restoreStreets(kept.streets, kept.activeStreet);
-        if (kept.lines) s.restoreLines(kept.lines);
-      }
+      if (kept) s.restoreStreets(kept.streets, kept.activeStreet);
     }
     // Clear the flag so going back and forth does not reload (and reset) the hand.
     if (fromAnalysis) void navigate('.', { replace: true, state: null });
@@ -489,14 +484,12 @@ export default function SopranozillaPage() {
           key: handKey(s.hand, s.meta),
           activeStreet: s.activeStreet,
           streets: s.streets,
-          lines: s.lines,
         });
       }
     };
     const unsub = useAnalyzerStore.subscribe((s, prev) => {
       if (
         s.streets === prev.streets &&
-        s.lines === prev.lines &&
         s.activeStreet === prev.activeStreet &&
         s.hand === prev.hand &&
         s.meta === prev.meta
@@ -760,7 +753,6 @@ export default function SopranozillaPage() {
   );
   // The line on screen (D166): each street's range, pot and stack follow it.
   const recorded = useAnalyzerStore((s) => s.recorded);
-  const savedLines = useAnalyzerStore((s) => s.lines);
   const chainInput = useMemo<ChainInput | null>(
     () => (hand ? { hand, villainPreflop: preflopRange, streets, filters } : null),
     [hand, preflopRange, streets, filters],
@@ -855,28 +847,19 @@ export default function SopranozillaPage() {
   const flopView = useStreetView('flop', filters);
   const turnView = useStreetView('turn', filters);
   const riverView = useStreetView('river', filters);
-  // «Árbol de líneas» (D167): the kept lines + the one on screen.
-  const treePaths = useMemo(() => {
-    const out: { path: LinePath; savedIndex: number | null }[] = savedLines.map((path, i) => ({
-      path,
-      savedIndex: i,
-    }));
-    if (!savedLines.some((l) => sameLine(l, onScreenPath))) {
-      out.push({ path: onScreenPath, savedIndex: null });
-    }
-    return out;
-  }, [savedLines, onScreenPath]);
-  const treeStreets = useMemo(
-    () => (chainInput ? treePaths.map((t) => lineStreets(chainInput, t.path, lineRefs)) : []),
-    [chainInput, treePaths, lineRefs],
+  // «Árbol de líneas» (D171): every line of the street rows, built only while
+  // the tree is open; its ranges join the per-street equity tables.
+  const [showLines, setShowLines] = useState(false);
+  const tree = useMemo(
+    () => (showLines && chainInput ? lineTree(chainInput, lineRefs) : null),
+    [showLines, chainInput, lineRefs],
   );
   const treeCover = useMemo(() => {
+    const nodes = treeNodes(tree);
     const per = (s: Street) =>
-      maxWeights(
-        treeStreets.flatMap((ls) => ls.filter((x) => x.street === s).map((x) => x.view.start)),
-      );
+      maxWeights(nodes.filter((n) => n.street === s).map((n) => n.view.start));
     return { flop: per('flop'), turn: per('turn'), river: per('river') };
-  }, [treeStreets]);
+  }, [tree]);
   const streetTables = useStreetTables(
     hand?.hero ?? null,
     [flopView, turnView, riverView],
@@ -890,61 +873,21 @@ export default function SopranozillaPage() {
     }),
     [streets],
   );
-  const treeLines = useMemo<TreeLine[]>(
-    () =>
-      treePaths
-        .map((t, i) => {
-          const ls = treeStreets[i] ?? [];
-          return {
-            key: STREETS.map((s) => t.path[s] ?? '').join('>'),
-            path: t.path,
-            savedIndex: t.savedIndex,
-            current: sameLine(t.path, onScreenPath),
-            streets: ls,
-            ev: lineEv(ls, villainBetPcts, streetTables.tables),
-            broken: ls.some((x) => !x.row),
-          };
-        })
-        // Lines that share streets sit together, in the order of the rows: a tree.
-        .sort((x, y) => {
-          for (const s of STREETS) {
-            const rows = streets[s].actionRows;
-            const d =
-              rows.findIndex((r) => r.id === x.path[s]) - rows.findIndex((r) => r.id === y.path[s]);
-            if (d !== 0) return d;
-          }
-          return 0;
-        }),
+  const treeEv = useMemo(
+    () => (tree ? lineTreeEv(tree, villainBetPcts, streetTables.tables) : null),
     // streetTables.version: the tables fill in place.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      treePaths,
-      treeStreets,
-      villainBetPcts,
-      onScreenPath,
-      streets,
-      streetTables.tables,
-      streetTables.version,
-    ],
+    [tree, villainBetPcts, streetTables.tables, streetTables.version],
+  );
+  const onScreenEv = useMemo(
+    () =>
+      tree ? (lineEv(onScreen, villainBetPcts, streetTables.tables).nodes[0]?.restEv ?? NaN) : NaN,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tree, onScreen, villainBetPcts, streetTables.tables, streetTables.version],
   );
   const setLine = useAnalyzerStore((s) => s.setLine);
-  const addLine = useAnalyzerStore((s) => s.addLine);
-  const removeLine = useAnalyzerStore((s) => s.removeLine);
-  // The line tree and the history open under the street tabs (D167, D168).
-  const [showLines, setShowLines] = useState(false);
+  // The history opens under the street tabs (D168).
   const [showHistory, setShowHistory] = useState(false);
-  const heroRows = useMemo(
-    () =>
-      Object.fromEntries(
-        STREETS.map((s): [Street, ActionRow[]] => [
-          s,
-          streets[s].actionRows.filter(
-            (r) => (r.mode ?? 'hero') === 'hero' && (r.kind === 'check' || r.kind === 'bet'),
-          ),
-        ]),
-      ) as Record<Street, ActionRow[]>,
-    [streets],
-  );
   const history = useMemo(() => {
     if (!hand || !showHistory) return null;
     const input: HistoryInput = {
@@ -1362,7 +1305,6 @@ export default function SopranozillaPage() {
     },
   };
   const actionLabel = st.actionRows.find((r) => r.id === st.selectedRow)?.label ?? '';
-  const playedLabel = st.actionRows.find((r) => r.id === st.playedRow)?.label ?? '';
   const hoveredCell = hovered ? cells.find((c) => c.hand === hovered) : undefined;
 
   const unfiltered = editedRow ? isUnfilteredRow(editedRow) : false;
@@ -1387,14 +1329,6 @@ export default function SopranozillaPage() {
             editado
           </span>
         )}
-        {st.selectedRow !== st.playedRow &&
-          activeStreet !== 'river' &&
-          !st.selectedRow.startsWith('reraise-') && (
-            <span role="note" className="mt-1 block text-sky-700 dark:text-sky-300">
-              No está en la línea: la siguiente calle usa «{playedLabel}». Para que use esta, toca
-              «Usar en la línea» (o elige la línea en «Líneas»).
-            </span>
-          )}
       </p>
       {PRESETS_ENABLED && (
         <button
@@ -1483,7 +1417,6 @@ export default function SopranozillaPage() {
       playedRow={st.playedRow}
       recordedRow={st.recordedRow}
       onSelect={selectRow}
-      onMarkPlayed={(id) => setPlayedRow(activeStreet, id)}
       onAddSize={addBetSize}
       effStack={effStackBb}
       stackFromHand={stackFromHand}
@@ -1704,13 +1637,21 @@ export default function SopranozillaPage() {
         progress={eq.progress}
         streetEquity={streetEquity}
         onEditCards={() => setEditCardsOpen(true)}
+        line={
+          <LineBar
+            line={onScreen}
+            street={activeStreet}
+            villainBetPcts={villainBetPcts}
+            onStreet={setActiveStreet}
+          />
+        }
         tools={
           <div className="ml-auto flex items-start gap-1.5">
             <button
               type="button"
               aria-expanded={showLines}
               onClick={() => setShowLines((o) => !o)}
-              title="Compara el EV de varias líneas de turn y river"
+              title="Todas tus líneas en un árbol: clic en una rama para ponerte en ella"
               className={cn(
                 'flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium',
                 showLines
@@ -1718,12 +1659,7 @@ export default function SopranozillaPage() {
                   : 'border-border text-content-muted hover:bg-surface-hover hover:text-content',
               )}
             >
-              <GitBranch className="h-3.5 w-3.5" /> Líneas
-              {savedLines.length > 0 && (
-                <span className="rounded bg-surface-hover px-1 tabular-nums">
-                  {savedLines.length}
-                </span>
-              )}
+              <GitBranch className="h-3.5 w-3.5" /> Árbol
             </button>
             <button
               type="button"
@@ -1742,34 +1678,13 @@ export default function SopranozillaPage() {
           </div>
         }
       />
-      {showLines && (
-        <LinesPanel
-          lines={treeLines}
-          split={
-            splitStreet(
-              treeLines.map((l) => l.path),
-              streetList,
-            ) ?? activeStreet
-          }
-          streets={streetList}
-          heroRows={heroRows}
+      {showLines && tree && treeEv && (
+        <LineTree
+          root={tree}
+          ev={treeEv}
           current={onScreenPath}
-          villainBetPcts={villainBetPcts}
-          max={MAX_LINES}
-          canAdd={savedLines.length < MAX_LINES}
+          currentEv={onScreenEv}
           onAnalyze={(path, focus) => setLine(path, focus)}
-          onAdd={(path) => {
-            if (!addLine(path)) {
-              pushToast({
-                kind: 'error',
-                message:
-                  savedLines.length >= MAX_LINES
-                    ? `Ya hay ${MAX_LINES} líneas: quita una para agregar otra.`
-                    : 'Esa línea ya está en el árbol.',
-              });
-            }
-          }}
-          onRemove={removeLine}
         />
       )}
       {showHistory && history && (

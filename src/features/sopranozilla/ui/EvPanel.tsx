@@ -37,8 +37,8 @@ type Props = {
   /** "Villano apuesta": share of the starting range the villain bets with. */
   betShare: number;
   pending: boolean;
+  /** Choosing a row is choosing the line (D170). */
   onSelect: (id: string) => void;
-  onMarkPlayed: (id: string) => void;
   onAddSize: (size: number) => void;
   onAddRaise: (multiple: number) => void;
   /** Effective stack behind on this street (bb): typed, or from the hand (D133). */
@@ -50,7 +50,7 @@ type Props = {
   reraiseCombos: (multiple: number) => number;
   /** D135: how the villain's betting range answers the raise of `multiple`. */
   raiseSplit: (multiple: number) => RaiseSplit | null;
-  /** Removes a bet / raise size (not the played one). */
+  /** Removes a bet / raise size (the line falls back to check / call). */
   onRemove: (id: string) => void;
 };
 
@@ -283,9 +283,19 @@ export function EvPanel(p: Props) {
           return (
             <li
               key={r.id}
+              // A click anywhere on the card picks the line (D170); its own
+              // buttons and fields keep their job.
+              onClick={(e) => {
+                if (!hasRange || selected) return;
+                if ((e.target as HTMLElement).closest('button,input,select,textarea,a,label'))
+                  return;
+                p.onSelect(r.id);
+              }}
               className={cn(
                 'rounded-lg border p-2',
-                selected ? 'border-accent/60 bg-accent/10' : 'border-border',
+                selected
+                  ? 'border-accent/60 bg-accent/10'
+                  : cn('border-border', hasRange && 'cursor-pointer hover:bg-surface-hover/50'),
                 // The line with the highest EV of the street (D136): it moves
                 // by itself as the ranges change.
                 best && !p.pending && 'ring-2 ring-emerald-500/70',
@@ -297,6 +307,7 @@ export function EvPanel(p: Props) {
                     <button
                       type="button"
                       aria-pressed={selected}
+                      title="Analizar esta línea: lo que sigue con esta fila pasa a la calle siguiente"
                       onClick={() => p.onSelect(r.id)}
                       className="text-left text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-light"
                     >
@@ -308,7 +319,7 @@ export function EvPanel(p: Props) {
                         </span>
                       )}
                     </button>
-                    {(r.kind === 'bet' || r.kind === 'raise') && !played && (
+                    {(r.kind === 'bet' || r.kind === 'raise') && (
                       <button
                         type="button"
                         onClick={() => p.onRemove(r.id)}
@@ -341,24 +352,13 @@ export function EvPanel(p: Props) {
                     En la mano
                   </span>
                 )}
-                {played ? (
+                {played && (
                   <span
                     title="Esta fila pasa a la calle siguiente (la línea que estás analizando)"
                     className="flex items-center gap-0.5 rounded bg-sky-600/20 px-1 py-px text-[10px] font-medium text-sky-700 dark:text-sky-300"
                   >
                     <Flag className="h-3 w-3" /> En la línea
                   </span>
-                ) : (
-                  hasRange && (
-                    <button
-                      type="button"
-                      onClick={() => p.onMarkPlayed(r.id)}
-                      title="Que esta fila pase a la calle siguiente"
-                      className="rounded border border-border px-1.5 py-px text-[10px] text-content-muted hover:bg-surface-hover hover:text-content focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-light"
-                    >
-                      Usar en la línea
-                    </button>
-                  )
                 )}
               </div>
 

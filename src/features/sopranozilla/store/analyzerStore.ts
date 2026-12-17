@@ -388,12 +388,24 @@ export type AnalyzerState = {
   gridTarget: GridTarget;
   /** Edits that «Deshacer» can still take back (0 = nothing to undo). */
   undoDepth: number;
-  /** Lines kept to compare in the line tree (D167), at most `MAX_LINES`. */
-  lines: LinePath[];
 };
 
-/** At most this many lines are kept to compare (D167). */
-export const MAX_LINES = 6;
+/**
+ * Saves from before D170 could edit one row while another was the line: the
+ * row edited is the line's (or the re-raise inside it).
+ */
+function alignToLine(st: AnalyzerStreetState): AnalyzerStreetState {
+  const fix = (m: { selectedRow: string; playedRow: string }) => {
+    const sel = st.actionRows.find((r) => r.id === m.selectedRow);
+    const inside = sel?.kind === 'reraise' && sel.basedOn === m.playedRow;
+    return m.selectedRow === m.playedRow || inside ? m : { ...m, selectedRow: m.playedRow };
+  };
+  const here = fix(st);
+  const hero = fix(st.modeMemory.hero);
+  const villain = fix(st.modeMemory.villain);
+  if (here === st && hero === st.modeMemory.hero && villain === st.modeMemory.villain) return st;
+  return { ...st, selectedRow: here.selectedRow, modeMemory: { hero, villain } };
+}
 
 /** The line on screen: the played row of every street. */
 export function currentLine(streets: Record<Street, StreetState>): LinePath {
@@ -454,11 +466,6 @@ type AnalyzerActions = {
    * moves to `focus` when given.
    */
   setLine: (path: LinePath, focus?: Street) => void;
-  /** Keeps a line to compare in the tree (D167). False when full or already kept. */
-  addLine: (path: LinePath) => boolean;
-  removeLine: (index: number) => void;
-  /** Lines saved with the hand (D148), after a reload. */
-  restoreLines: (lines: LinePath[]) => void;
   /** "+ Tamaño" on the active street. Ignored if the size already exists. */
   addBetSize: (size: number) => void;
   /** "Hero decide" / "Villano apuesta" on the active street. Restores the
@@ -518,8 +525,8 @@ type AnalyzerActions = {
   setEffStack: (bb: number | null) => void;
   /**
    * Removes a bet or raise size of the active street (its re-raise row goes
-   * with a raise). The played row cannot be removed (it feeds the next street).
-   * False when nothing was removed.
+   * with a raise). When it was the line, the line falls back to check (or
+   * call in «Villano apuesta», D170). False when nothing was removed.
    */
   removeRow: (rowId: string) => boolean;
   /**
@@ -584,7 +591,6 @@ const initialState: AnalyzerState = {
   brush: 100,
   gridTarget: 'row',
   undoDepth: 0,
-  lines: [],
 };
 
 /** Undo history: snapshots of what the edits change (kept out of the state). */
@@ -629,7 +635,6 @@ export const useAnalyzerStore = create<AnalyzerStore>()((set, get) => {
         streets: defaultStreets(opts?.recorded, hand),
         activeStreet: 'flop',
         selectedCategory: null,
-        lines: [],
       });
     },
 
@@ -657,7 +662,17 @@ export const useAnalyzerStore = create<AnalyzerStore>()((set, get) => {
       const { streets, activeStreet } = get();
       const st = streets[activeStreet];
       if (!st.rows[rowId]) return;
-      set({ streets: { ...streets, [activeStreet]: { ...st, selectedRow: rowId } } });
+      // Choosing a row is choosing the line (D170), as in a tree viewer: what
+      // goes on with it reaches the next street. A re-raise lives inside its
+      // raise: the line is the raise.
+      const row = st.actionRows.find((r) => r.id === rowId);
+      const played = row?.kind === 'reraise' ? (row.basedOn ?? st.playedRow) : rowId;
+      set({
+        streets: {
+          ...streets,
+          [activeStreet]: { ...st, selectedRow: rowId, playedRow: played },
+        },
+      });
     },
 
     setPlayedRow: (street, rowId) => {
@@ -695,22 +710,6 @@ export const useAnalyzerStore = create<AnalyzerStore>()((set, get) => {
         ...(go && { activeStreet: go }),
       });
     },
-
-    addLine: (path) => {
-      const { lines } = get();
-      const same = (l: LinePath) => STREETS.every((s) => l[s] === path[s]);
-      if (lines.length >= MAX_LINES || lines.some(same)) return false;
-      set({ lines: [...lines, { ...path }] });
-      return true;
-    },
-
-    removeLine: (index) => {
-      const { lines } = get();
-      if (index < 0 || index >= lines.length) return;
-      set({ lines: lines.filter((_, i) => i !== index) });
-    },
-
-    restoreLines: (lines) => set({ lines: lines.slice(0, MAX_LINES).map((l) => ({ ...l })) }),
 
     addBetSize: (size) => {
       if (!Number.isFinite(size) || size <= 0) return;
@@ -955,12 +954,17 @@ export const useAnalyzerStore = create<AnalyzerStore>()((set, get) => {
       const st = streets[activeStreet];
       const row = st.actionRows.find((r) => r.id === rowId);
       if (!row || (row.kind !== 'bet' && row.kind !== 'raise')) return false;
-      if (st.playedRow === rowId) return false;
       const gone = new Set([rowId]);
       if (row.kind === 'raise') gone.add(reraiseRowId(row.size ?? 3));
       const drop = <T>(m: Record<string, T>) =>
         Object.fromEntries(Object.entries(m).filter(([k]) => !gone.has(k)));
-      const safe = (id: string) => (gone.has(id) ? st.playedRow : id);
+      // The line was on the size removed (D170): it falls back to check / call.
+      const played = gone.has(st.playedRow)
+        ? st.mode === 'villain'
+          ? CALL_ROW_ID
+          : CHECK_ROW_ID
+        : st.playedRow;
+      const safe = (id: string) => (gone.has(id) ? played : id);
       set({
         streets: {
           ...streets,
@@ -972,6 +976,7 @@ export const useAnalyzerStore = create<AnalyzerStore>()((set, get) => {
             presetRefs: drop(st.presetRefs),
             invertedRows: (st.invertedRows ?? []).filter((r) => !gone.has(r)),
             selectedRow: safe(st.selectedRow),
+            playedRow: played,
             recordedRow: st.recordedRow && gone.has(st.recordedRow) ? null : st.recordedRow,
             modeMemory: {
               hero: {
@@ -1014,7 +1019,11 @@ export const useAnalyzerStore = create<AnalyzerStore>()((set, get) => {
       history = [];
       lastKey = null;
       set({
-        streets,
+        streets: {
+          flop: alignToLine(streets.flop),
+          turn: alignToLine(streets.turn),
+          river: alignToLine(streets.river),
+        },
         undoDepth: 0,
         selectedCategory: null,
         activeStreet: availableStreets(hand).includes(activeStreet) ? activeStreet : 'flop',

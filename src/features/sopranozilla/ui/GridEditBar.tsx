@@ -187,7 +187,10 @@ export function GridEditBar(p: Props) {
       </div>
 
       {p.switchedNote && (
-        <p role="status" className="mt-2 rounded-md bg-sky-500/10 px-2 py-1 text-sky-700 dark:text-sky-300">
+        <p
+          role="status"
+          className="mt-2 rounded-md bg-sky-500/10 px-2 py-1 text-sky-700 dark:text-sky-300"
+        >
           Marcaste en la tabla: el grid pasó a <b>② Filtrar «{p.rowLabel}»</b>. Tu rango quedó
           guardado; vuelve a ① para cambiarlo.
         </p>
@@ -203,7 +206,7 @@ export function GridEditBar(p: Props) {
             ? null
             : p.rowIsPlayed
               ? `Esto es lo que pasa al ${p.nextStreet}.`
-              : `Para que pase al ${p.nextStreet}, toca «Usar en la línea» en «${p.rowLabel}».`}{' '}
+              : `La re-subida all-in no pasa al ${p.nextStreet}.`}{' '}
           Lo que pintas es lo que ves; la tabla sigue marcando lo que sí sigue.
         </p>
       )}

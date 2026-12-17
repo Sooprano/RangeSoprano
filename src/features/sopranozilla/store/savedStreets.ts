@@ -68,7 +68,8 @@ const zSaved = z
     key: z.string().max(400),
     activeStreet: z.enum(['flop', 'turn', 'river']),
     streets: z.object({ flop: zStreet, turn: zStreet, river: zStreet }).strict(),
-    // The lines kept to compare (D167); optional: older saves have none.
+    // Lines kept to compare in phase 69 (D167); read and ignored since the
+    // tree shows every line (D171).
     lines: z
       .array(
         z.object({ flop: zId.optional(), turn: zId.optional(), river: zId.optional() }).strict(),
