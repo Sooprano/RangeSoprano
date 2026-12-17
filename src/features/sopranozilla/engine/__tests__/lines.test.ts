@@ -13,7 +13,9 @@ import {
   lineStreets,
   lineTree,
   lineTreeEv,
+  flopStacksOf,
   pathKey,
+  playerStacksAt,
   treeNodes,
   villainAnswer,
   type LineStreetRef,
@@ -271,5 +273,30 @@ describe('the line tree (D171)', () => {
     const a = villainAnswer(bet!.here)!;
     expect(a.goOn).toBeCloseTo(bet!.here.cont / bet!.here.total, 9);
     expect(a.fold + a.goOn).toBeCloseTo(1, 9);
+  });
+});
+
+describe("each player's stack along the line (D173)", () => {
+  it('both put the same in preflop; the deeper one keeps the difference', () => {
+    // Hero 100 bb, villain 150 bb, 2.5 bb each preflop → effective 97.5.
+    expect(flopStacksOf(100, 150, 97.5)).toEqual({ hero: 97.5, villain: 147.5 });
+    expect(flopStacksOf(100, null, 97.5)).toBeNull();
+    expect(flopStacksOf(100, 150, 120)).toBeNull();
+  });
+
+  it('what the line puts in comes off both stacks', () => {
+    const pots = { flop: 10, turn: 16.6, river: 27.56 };
+    // Flop checked (pot stays 10); turn bet 50% (5) called: 5 off each stack.
+    const ls = lineStreets(
+      input(pots, { flop: 100 }),
+      { flop: 'check', turn: 'bet-50', river: 'check' },
+      {},
+    );
+    const flop = { hero: 100, villain: 140 };
+    expect(playerStacksAt(ls, 0, flop)).toEqual(flop);
+    const river = playerStacksAt(ls, 2, flop)!;
+    expect(river.hero).toBeCloseTo(100 - 5, 9);
+    expect(river.villain).toBeCloseTo(140 - 5, 9);
+    expect(playerStacksAt(ls, 2, null)).toBeNull();
   });
 });

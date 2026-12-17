@@ -33,8 +33,10 @@ import {
   type ChainInput,
 } from '../engine/chain';
 import {
+  flopStacksOf,
   lineEv,
   lineStreets,
+  playerStacksAt,
   lineTree,
   lineTreeEv,
   maxWeights,
@@ -118,7 +120,7 @@ import { ConfirmDeleteFilter } from './ConfirmDeleteFilter';
 import { preflopWeights } from '../store/selectors';
 import { PasteHandForm } from './PasteHandForm';
 import { TopBar, type StreetTab } from './TopBar';
-import { BoardStrip } from './BoardStrip';
+import { BoardStrip, type StripStacks } from './BoardStrip';
 import { TableSeats } from './TableSeats';
 import { useEquity, useStreetTables } from './useEquity';
 import {
@@ -782,6 +784,26 @@ export default function SopranozillaPage() {
   // the line (D133, D166).
   const stackFromHand = lineHere ? lineHere.stack : (hand?.stacks?.[activeStreet] ?? null);
   const effStackBb = st.effStackBb ?? stackFromHand;
+  // Each player's stack when this street starts, along the line (D173).
+  const stripStacks = useMemo<StripStacks>(() => {
+    const seats = meta?.table?.seats;
+    const flop = flopStacksOf(
+      seats?.find((x) => x.role === 'hero')?.stackBb,
+      seats?.find((x) => x.role === 'villain')?.stackBb,
+      hand?.stacks?.flop,
+    );
+    const typed = STREETS.slice(0, STREETS.indexOf(activeStreet) + 1).some(
+      (x) => streets[x].effStackBb !== null,
+    );
+    const i = onScreen.findIndex((x) => x.street === activeStreet);
+    const each = typed || i < 0 ? null : playerStacksAt(onScreen, i, flop);
+    return {
+      hero: each?.hero ?? null,
+      villain: each?.villain ?? null,
+      effective: effStackBb,
+      typed,
+    };
+  }, [meta, hand, streets, activeStreet, onScreen, effStackBb]);
   const ev = useMemo(() => {
     if (!view) return null;
     const total = sum(view.start);
@@ -1706,7 +1728,13 @@ export default function SopranozillaPage() {
           onClose={() => setBuilder(null)}
           renderGrid={(onHover) => (
             <>
-              <BoardStrip street={activeStreet} board={view.board} hero={hand.hero} pot={pot} />
+              <BoardStrip
+                street={activeStreet}
+                board={view.board}
+                hero={hand.hero}
+                pot={pot}
+                stacks={stripStacks}
+              />
               {/* Read-only here: it shows the draft, editing stays on the page. */}
               <SzGrid
                 cells={cells}
@@ -1745,6 +1773,7 @@ export default function SopranozillaPage() {
               board={view.board}
               hero={hand.hero}
               pot={pot}
+              stacks={stripStacks}
               onEdit={() => setEditCardsOpen(true)}
             />
             <GridEditBar

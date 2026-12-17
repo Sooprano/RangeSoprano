@@ -523,6 +523,43 @@ export function villainAnswer(here: LineStreet): { fold: number; goOn: number } 
   return { fold: 1 - goOn, goOn };
 }
 
+// ── Each player's stack (D173) ──────────────────────────────────────────────
+
+export type PlayerStacks = { hero: number; villain: number };
+
+/**
+ * Hero's and the villain's stacks when the flop starts, in bb: both put in
+ * the same preflop (the action closed with a call), and the effective flop
+ * stack is the shorter one minus that. Null when a number is missing.
+ */
+export function flopStacksOf(
+  heroStart: number | null | undefined,
+  villainStart: number | null | undefined,
+  effFlop: number | null | undefined,
+): PlayerStacks | null {
+  if (heroStart == null || villainStart == null || effFlop == null) return null;
+  const preflop = Math.min(heroStart, villainStart) - effFlop;
+  if (!(preflop >= 0)) return null;
+  return { hero: heroStart - preflop, villain: villainStart - preflop };
+}
+
+/**
+ * Each player's stack behind when street `i` of the line starts: the flop
+ * stacks minus what both put in along the line (the drop of the effective
+ * stack). Null without a stack.
+ */
+export function playerStacksAt(
+  line: readonly LineStreet[],
+  i: number,
+  flop: PlayerStacks | null,
+): PlayerStacks | null {
+  const first = line[0]?.stack;
+  const here = line[i]?.stack;
+  if (!flop || first == null || here == null) return null;
+  const put = Math.max(0, first - here);
+  return { hero: Math.max(0, flop.hero - put), villain: Math.max(0, flop.villain - put) };
+}
+
 /** Same rows on every street of `streets`. */
 export function sameLine(a: LinePath, b: LinePath, streets: readonly Street[] = STREETS): boolean {
   return streets.every((s) => a[s] === b[s]);

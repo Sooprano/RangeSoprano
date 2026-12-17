@@ -26,21 +26,54 @@ function MiniCard({ id, isNew = false }: { id: CardId; isNew?: boolean }) {
   );
 }
 
+export type StripStacks = {
+  hero: number | null;
+  villain: number | null;
+  effective: number | null;
+  /** The effective stack was typed by hand on this street or before. */
+  typed: boolean;
+};
+
+const n1 = (x: number) => `${x.toFixed(1)} bb`;
+
+const PILL_TONE = {
+  pot: 'border-border bg-surface-hover/60',
+  hero: 'border-accent/50 bg-accent/15',
+  villain: 'border-rose-500/50 bg-rose-500/10',
+} as const;
+
+function Pill(p: { tone: keyof typeof PILL_TONE; label: string; value: string; title: string }) {
+  return (
+    <span title={p.title} className={cn('rounded-md border px-1.5 py-0.5', PILL_TONE[p.tone])}>
+      <span className="text-content-muted">{p.label}</span>{' '}
+      <b className="text-[13px] font-semibold text-content">{p.value}</b>
+    </span>
+  );
+}
+
 type Props = {
   street: Street;
   board: readonly CardId[];
   hero: readonly CardId[];
   pot: number | undefined;
+  /**
+   * Stacks behind when the street starts, along the line (D173): each
+   * player's when the table says them, else only the effective one.
+   */
+  stacks?: StripStacks | undefined;
   /** Opens «Editar cartas» (D102). */
   onEdit?: (() => void) | undefined;
 };
 
-export function BoardStrip({ street, board, hero, pot, onEdit }: Props) {
-  const label = board.map((id) => fromCardId(id)).map((c) => `${c.rank}${c.suit}`).join(' ');
+export function BoardStrip({ street, board, hero, pot, stacks, onEdit }: Props) {
+  const label = board
+    .map((id) => fromCardId(id))
+    .map((c) => `${c.rank}${c.suit}`)
+    .join(' ');
   return (
     <div
       aria-label={`${STREET_LABEL[street]}: ${label}`}
-      className="mb-1.5 flex items-center gap-2 rounded-lg border border-border bg-surface/80 px-2 py-1 text-xs backdrop-blur"
+      className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-border bg-surface/80 px-2 py-1 text-xs backdrop-blur"
     >
       <span className="font-semibold">{STREET_LABEL[street]}</span>
       <span className="flex gap-1">
@@ -54,7 +87,7 @@ export function BoardStrip({ street, board, hero, pot, onEdit }: Props) {
           <MiniCard key={id} id={id} />
         ))}
       </span>
-      <span className="tabular-nums text-content-muted">· {bb(pot)}</span>
+
       {onEdit && (
         <button
           type="button"
@@ -66,6 +99,42 @@ export function BoardStrip({ street, board, hero, pot, onEdit }: Props) {
           <Pencil className="h-3.5 w-3.5" />
         </button>
       )}
+      {/* Pot and stacks when the street starts, along the line (D173). */}
+      <div className="flex basis-full flex-wrap items-center gap-1.5 border-t border-border/60 pt-1 tabular-nums">
+        <Pill
+          tone="pot"
+          label="Bote"
+          value={bb(pot)}
+          title="Bote al empezar la calle (siguiendo tu línea)"
+        />
+        {stacks?.hero != null && stacks.villain != null ? (
+          <>
+            <Pill
+              tone="hero"
+              label="Hero"
+              value={n1(stacks.hero)}
+              title="Lo que le queda a Hero detrás al empezar la calle"
+            />
+            <Pill
+              tone="villain"
+              label="Villano"
+              value={n1(stacks.villain)}
+              title="Lo que le queda al villano detrás al empezar la calle"
+            />
+          </>
+        ) : (
+          <Pill
+            tone="pot"
+            label={stacks?.typed ? 'Stack efectivo (a mano)' : 'Stack efectivo'}
+            value={stacks?.effective != null ? n1(stacks.effective) : '—'}
+            title={
+              stacks?.typed
+                ? 'Stack efectivo escrito a mano en la calculadora'
+                : 'El más corto de los dos stacks, al empezar la calle'
+            }
+          />
+        )}
+      </div>
     </div>
   );
 }

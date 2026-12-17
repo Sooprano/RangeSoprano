@@ -1,5 +1,5 @@
 // «Tu línea» (D172): the line on screen in one row, as a tree viewer shows
-// the path to the node: per street the combos and the pot it starts with,
+// the path to the node: per street the combos, pot and effective stack it starts with,
 // Hero's action (H) and how the villain answers (V). A click on a street
 // goes to it.
 
@@ -86,9 +86,17 @@ export function LineBar(p: Props) {
               {combos(s.total)} c
               {s.pot !== undefined && (
                 <>
-                  {' · '}
-                  {s.pot.toFixed(1)} bb{s.potFromLine && '*'}
+                  {' · bote '}
+                  <span className="text-content">
+                    {s.pot.toFixed(1)} bb{s.potFromLine && '*'}
+                  </span>
                 </>
+              )}
+              {s.stack !== null && (
+                <span title="Stack efectivo detrás al empezar la calle (el más corto de los dos)">
+                  {' · stack '}
+                  <span className="text-content">{s.stack.toFixed(1)} bb</span>
+                </span>
               )}
             </span>
             {streetSteps(s, p.villainBetPcts[s.street]).map((st, j) => (
