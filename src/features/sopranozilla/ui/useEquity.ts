@@ -92,6 +92,16 @@ export function useEquity(
   };
 }
 
+/** Max per combo of the street's start and the extra combos to cover. */
+function withCover(start: ComboWeights, extra: ComboWeights): ComboWeights {
+  const out = new Float64Array(start);
+  for (let i = 0; i < out.length; i++) {
+    const x = extra[i] ?? 0;
+    if (x > out[i]!) out[i] = x;
+  }
+  return out;
+}
+
 export type StreetTables = { tables: Partial<Record<Street, EqComboTable>>; version: number };
 
 /**
@@ -103,6 +113,12 @@ export function useStreetTables(
   hero: readonly CardId[] | null,
   /** Flop, turn and river, in that order (null where the board ends). */
   views: readonly [StreetView | null, StreetView | null, StreetView | null],
+  /**
+   * More combos to cover per street (D167): what the other lines of the line
+   * tree bring to each street. A combo's equity does not depend on the range,
+   * so one table per board serves every line.
+   */
+  cover?: Partial<Record<Street, ComboWeights | null>>,
 ): StreetTables {
   const [state, setState] = useState<StreetTables & { key: string | null }>({
     key: null,
@@ -111,6 +127,8 @@ export function useStreetTables(
   });
   const live = views.filter((v): v is StreetView => v !== null);
   const key = hero ? live.map((v) => spotKey(hero, v.board)).join('/') : null;
+  const [s0, s1, s2] = [views[0]?.start, views[1]?.start, views[2]?.start];
+  const [c0, c1, c2] = [cover?.flop, cover?.turn, cover?.river];
 
   useEffect(() => {
     if (!hero || !key) return;
@@ -118,7 +136,9 @@ export function useStreetTables(
     (async () => {
       for (const v of live) {
         try {
-          const table = await background().ensure(hero, v.board, v.start);
+          const extra = cover?.[v.street];
+          const weights = extra ? withCover(v.start, extra) : v.start;
+          const table = await background().ensure(hero, v.board, weights);
           if (cancelled) return;
           setState((s) => ({
             key,
@@ -139,7 +159,7 @@ export function useStreetTables(
     };
     // `key` stands for hero + boards; the start weights come with the views.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, views[0]?.start, views[1]?.start, views[2]?.start]);
+  }, [key, s0, s1, s2, c0, c1, c2]);
 
   return state.key === key ? state : { tables: {}, version: state.version };
 }

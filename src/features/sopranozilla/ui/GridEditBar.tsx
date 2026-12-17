@@ -111,7 +111,7 @@ export function GridEditBar(p: Props) {
             type="button"
             aria-pressed={p.inverted}
             onClick={p.onToggleInverse}
-            title={`Inverso (como «Inv» en Flopzilla): muestra lo que NO sigue en «${p.rowLabel}». Si es la fila jugada, eso es lo que pasa a la siguiente calle (ej. el rango con el que el villano checkea).`}
+            title={`Inverso (como «Inv» en Flopzilla): muestra lo que NO sigue en «${p.rowLabel}». Si está en la línea, eso es lo que pasa a la siguiente calle (ej. el rango con el que el villano checkea).`}
             className={cn(
               'flex items-center gap-1 rounded-md border px-2 py-1 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-light',
               p.inverted
@@ -203,7 +203,7 @@ export function GridEditBar(p: Props) {
             ? null
             : p.rowIsPlayed
               ? `Esto es lo que pasa al ${p.nextStreet}.`
-              : `Para que pase al ${p.nextStreet}, marca «${p.rowLabel}» como jugada.`}{' '}
+              : `Para que pase al ${p.nextStreet}, toca «Usar en la línea» en «${p.rowLabel}».`}{' '}
           Lo que pintas es lo que ves; la tabla sigue marcando lo que sí sigue.
         </p>
       )}

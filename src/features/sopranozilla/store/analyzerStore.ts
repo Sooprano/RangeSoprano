@@ -7,13 +7,16 @@ import { create } from 'zustand';
 import type { HandNotation } from '@/types/poker';
 import type { OpponentOption } from '../adapters/fromParsedHand';
 import type { TableInfo } from '../adapters/tableInfo';
+import type { HandLog } from '../adapters/handLog';
 import type { SpinsRival } from '../ranges/spinsCatalog';
 import type { CardId } from '../engine/cards';
 import type { CategoryId } from '../engine/categories';
 import {
   availableStreets,
   recordFromWeights,
+  STREETS,
   type ActionRow,
+  type LinePath,
   type AnalyzerHandInput,
   type AnalyzerMode,
   type StreetState,
@@ -105,7 +108,13 @@ function betRow(size: number): ActionRow {
 export const ALL_IN_ROW_ID = 'bet-allin';
 
 function allInRow(pct: number): ActionRow {
-  return { id: ALL_IN_ROW_ID, label: `All-in ${Math.round(pct)}%`, kind: 'bet', size: pct, mode: 'hero' };
+  return {
+    id: ALL_IN_ROW_ID,
+    label: `All-in ${Math.round(pct)}%`,
+    kind: 'bet',
+    size: pct,
+    mode: 'hero',
+  };
 }
 
 /**
@@ -147,7 +156,7 @@ export function capBetSizes(
   const heir = [st.playedRow, st.recordedRow, st.modeMemory.hero.playedRow].find(
     (id): id is string => id !== null && gone.has(id),
   );
-  const drop = <T,>(m: Record<string, T>) =>
+  const drop = <T>(m: Record<string, T>) =>
     Object.fromEntries(Object.entries(m).filter(([k]) => !gone.has(k)));
   const rows = drop(st.rows);
   const presets = drop(st.presets);
@@ -242,7 +251,10 @@ export function defaultStreetState(
   const betSizes = new Set(DEFAULT_BET_SIZES[street]);
   if (rec?.mode === 'hero' && rec.kind === 'bet' && rec.sizePct > 0) betSizes.add(rec.sizePct);
   const recRaise =
-    rec?.mode === 'villain' && rec.response === 'raise' && rec.raiseMultiple && rec.raiseMultiple > 1
+    rec?.mode === 'villain' &&
+    rec.response === 'raise' &&
+    rec.raiseMultiple &&
+    rec.raiseMultiple > 1
       ? rec.raiseMultiple
       : null;
   const raiseMultiples = new Set(DEFAULT_RAISE_MULTIPLES);
@@ -257,8 +269,10 @@ export function defaultStreetState(
   ];
 
   let recordedRow: string | null = null;
-  if (rec?.mode === 'hero') recordedRow = rec.kind === 'check' ? CHECK_ROW_ID : betRowId(rec.sizePct);
-  else if (rec?.mode === 'villain') recordedRow = recRaise !== null ? raiseRowId(recRaise) : CALL_ROW_ID;
+  if (rec?.mode === 'hero')
+    recordedRow = rec.kind === 'check' ? CHECK_ROW_ID : betRowId(rec.sizePct);
+  else if (rec?.mode === 'villain')
+    recordedRow = recRaise !== null ? raiseRowId(recRaise) : CALL_ROW_ID;
   const villainRaised = rec?.mode === 'hero' && rec.kind === 'bet' && rec.response === 'raise';
 
   const rows: Record<string, ActionRowState> = {};
@@ -350,6 +364,8 @@ export type HandMeta = {
   spinsRival?: SpinsRival | undefined;
   /** Cash hands: the GTO range in use (`CashRange.id`), D138. */
   cashRangeId?: string | undefined;
+  /** Real hands: the action as played, for «Historial» (D168). */
+  log?: HandLog | undefined;
 };
 
 /** A table row: a category or a saved custom filter. */
@@ -372,7 +388,36 @@ export type AnalyzerState = {
   gridTarget: GridTarget;
   /** Edits that «Deshacer» can still take back (0 = nothing to undo). */
   undoDepth: number;
+  /** Lines kept to compare in the line tree (D167), at most `MAX_LINES`. */
+  lines: LinePath[];
 };
+
+/** At most this many lines are kept to compare (D167). */
+export const MAX_LINES = 6;
+
+/** The line on screen: the played row of every street. */
+export function currentLine(streets: Record<Street, StreetState>): LinePath {
+  return {
+    flop: streets.flop.playedRow,
+    turn: streets.turn.playedRow,
+    river: streets.river.playedRow,
+  };
+}
+
+/**
+ * The row the hand's next pot belongs to (D166): the recorded action, or on a
+ * test hand (nothing recorded) its first bet, the line the typed pots assume.
+ */
+export function potRefRow(
+  st: AnalyzerStreetState,
+  street: Street,
+  recorded: RecordedStreets,
+): string | null {
+  if (st.recordedRow !== null) return st.recordedRow;
+  if (Object.keys(recorded).length > 0) return null;
+  const first = DEFAULT_BET_SIZES[street][0];
+  return first !== undefined ? betRowId(first) : null;
+}
 
 export type GridTarget = 'row' | 'start';
 
@@ -394,11 +439,26 @@ type AnalyzerActions = {
    * I call this river if a different card came?"). The categories re-read
    * themselves on the new board.
    */
-  replaceCards: (hero: readonly [CardId, CardId], board: readonly CardId[], meta?: HandMeta | null) => void;
+  replaceCards: (
+    hero: readonly [CardId, CardId],
+    board: readonly CardId[],
+    meta?: HandMeta | null,
+  ) => void;
   setActiveStreet: (street: Street) => void;
   selectRow: (rowId: string) => void;
   /** "Marcar como jugada". Selecting a row never does this. */
   setPlayedRow: (street: Street, rowId: string) => void;
+  /**
+   * «Analizar esta línea» (D166): every street of `path` goes on with its row
+   * (the street switches to that row's mode) and edits it; the active street
+   * moves to `focus` when given.
+   */
+  setLine: (path: LinePath, focus?: Street) => void;
+  /** Keeps a line to compare in the tree (D167). False when full or already kept. */
+  addLine: (path: LinePath) => boolean;
+  removeLine: (index: number) => void;
+  /** Lines saved with the hand (D148), after a reload. */
+  restoreLines: (lines: LinePath[]) => void;
   /** "+ Tamaño" on the active street. Ignored if the size already exists. */
   addBetSize: (size: number) => void;
   /** "Hero decide" / "Villano apuesta" on the active street. Restores the
@@ -524,6 +584,7 @@ const initialState: AnalyzerState = {
   brush: 100,
   gridTarget: 'row',
   undoDepth: 0,
+  lines: [],
 };
 
 /** Undo history: snapshots of what the edits change (kept out of the state). */
@@ -535,10 +596,7 @@ let lastKey: string | null = null;
 export const useAnalyzerStore = create<AnalyzerStore>()((set, get) => {
   /** Replaces the selected EV row of the active street; `edited` = differs from its preset. */
   /** Any edit ends «Sin filtro» (D158) unless `keepOpen` (that button, «Restablecer»). */
-  const updateSelectedRow = (
-    fn: (row: ActionRowState) => ActionRowState,
-    keepOpen = false,
-  ) => {
+  const updateSelectedRow = (fn: (row: ActionRowState) => ActionRowState, keepOpen = false) => {
     const { streets, activeStreet } = get();
     const st = streets[activeStreet];
     const current = st.rows[st.selectedRow];
@@ -571,6 +629,7 @@ export const useAnalyzerStore = create<AnalyzerStore>()((set, get) => {
         streets: defaultStreets(opts?.recorded, hand),
         activeStreet: 'flop',
         selectedCategory: null,
+        lines: [],
       });
     },
 
@@ -607,6 +666,51 @@ export const useAnalyzerStore = create<AnalyzerStore>()((set, get) => {
       if (!st.rows[rowId]) return;
       set({ streets: { ...streets, [street]: { ...st, playedRow: rowId } } });
     },
+
+    setLine: (path, focus) => {
+      const { streets, hand } = get();
+      const next = { ...streets };
+      for (const street of STREETS) {
+        const rowId = path[street];
+        let st = next[street];
+        const row = rowId ? st.actionRows.find((r) => r.id === rowId) : undefined;
+        if (!rowId || !row || !st.rows[rowId]) continue;
+        const mode: AnalyzerMode = row.mode ?? 'hero';
+        if (st.mode !== mode) {
+          const memory = {
+            ...st.modeMemory,
+            [st.mode]: { selectedRow: st.selectedRow, playedRow: st.playedRow },
+          };
+          st = { ...st, mode, modeMemory: memory };
+        }
+        if (st.playedRow !== rowId || st.selectedRow !== rowId) {
+          st = { ...st, playedRow: rowId, selectedRow: rowId };
+        }
+        next[street] = st;
+      }
+      const changed = STREETS.some((s) => next[s] !== streets[s]);
+      const go = focus && hand && availableStreets(hand).includes(focus) ? focus : null;
+      set({
+        ...(changed && { streets: next, selectedCategory: null }),
+        ...(go && { activeStreet: go }),
+      });
+    },
+
+    addLine: (path) => {
+      const { lines } = get();
+      const same = (l: LinePath) => STREETS.every((s) => l[s] === path[s]);
+      if (lines.length >= MAX_LINES || lines.some(same)) return false;
+      set({ lines: [...lines, { ...path }] });
+      return true;
+    },
+
+    removeLine: (index) => {
+      const { lines } = get();
+      if (index < 0 || index >= lines.length) return;
+      set({ lines: lines.filter((_, i) => i !== index) });
+    },
+
+    restoreLines: (lines) => set({ lines: lines.slice(0, MAX_LINES).map((l) => ({ ...l })) }),
 
     addBetSize: (size) => {
       if (!Number.isFinite(size) || size <= 0) return;
@@ -674,7 +778,8 @@ export const useAnalyzerStore = create<AnalyzerStore>()((set, get) => {
         hand?.pots?.[activeStreet],
         st.effStackBb ?? hand?.stacks?.[activeStreet],
       );
-      const v = max === null ? Math.round(pct) : Math.min(Math.round(pct), Math.max(1, Math.round(max)));
+      const v =
+        max === null ? Math.round(pct) : Math.min(Math.round(pct), Math.max(1, Math.round(max)));
       set({
         streets: { ...streets, [activeStreet]: { ...st, villainBetPct: v } },
       });
@@ -786,7 +891,12 @@ export const useAnalyzerStore = create<AnalyzerStore>()((set, get) => {
         const state: RowState = { s: 'follow', w: clampPct(w) };
         return target.kind === 'cat'
           ? { ...row, cats: { ...row.cats, [target.id]: state }, classOverrides, comboOverrides }
-          : { ...row, custom: { ...row.custom, [target.id]: state }, classOverrides, comboOverrides };
+          : {
+              ...row,
+              custom: { ...row.custom, [target.id]: state },
+              classOverrides,
+              comboOverrides,
+            };
       }),
 
     resetSelectedRow: () => {
@@ -848,7 +958,7 @@ export const useAnalyzerStore = create<AnalyzerStore>()((set, get) => {
       if (st.playedRow === rowId) return false;
       const gone = new Set([rowId]);
       if (row.kind === 'raise') gone.add(reraiseRowId(row.size ?? 3));
-      const drop = <T,>(m: Record<string, T>) =>
+      const drop = <T>(m: Record<string, T>) =>
         Object.fromEntries(Object.entries(m).filter(([k]) => !gone.has(k)));
       const safe = (id: string) => (gone.has(id) ? st.playedRow : id);
       set({

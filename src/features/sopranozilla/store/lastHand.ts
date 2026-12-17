@@ -115,6 +115,42 @@ const zCash = z
   })
   .strict();
 
+const zLogNum = z.number().min(0).max(1e9);
+const zLog = z
+  .object({
+    unit: z.string().max(4),
+    players: z
+      .array(
+        z
+          .object({ label: z.string().max(20), name: z.string().max(60), hero: z.boolean() })
+          .strict(),
+      )
+      .max(10),
+    streets: z
+      .array(
+        z
+          .object({
+            street: z.enum(['preflop', 'flop', 'turn', 'river']),
+            pot: zLogNum,
+            actions: z
+              .array(
+                z
+                  .object({
+                    p: z.number().int().min(0).max(9),
+                    type: z.enum(['check', 'call', 'bet', 'raise', 'fold', 'allin']),
+                    amount: zLogNum,
+                    to: zLogNum.nullable(),
+                  })
+                  .strict(),
+              )
+              .max(60),
+          })
+          .strict(),
+      )
+      .max(4),
+  })
+  .strict();
+
 const zStreetMap = <T extends z.ZodTypeAny>(t: T) =>
   z.object({ flop: t.optional(), turn: t.optional(), river: t.optional() }).strict();
 
@@ -158,6 +194,7 @@ const zSavedHand = z
         spinsRangeId: z.string().max(200).optional(),
         spinsRival: z.enum(['regular', 'fish']).optional(),
         cashRangeId: z.string().max(200).optional(),
+        log: zLog.optional(),
       })
       .strict()
       .nullable(),

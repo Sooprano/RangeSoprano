@@ -27,6 +27,7 @@ import { pickCashRange } from './cashPick';
 import { isCashHand } from './cashSpot';
 import { positionsOf } from './positions';
 import { isSpinsHand, type SpinsInfo } from './spinsSpot';
+import { handLogOf } from './handLog';
 
 export const SOURCE_LABEL = { mine: 'Mis rangos', gto: 'Rangos GTO' } as const;
 
@@ -266,6 +267,7 @@ export function savedHandFromParsed(
   const a = adapted.value;
   const prefer = options.prefer ?? 'gto';
   const villain = a.opponents.find((o) => o.name === a.villainName)!;
+  const log = handLogOf(parsed, positionsOf(parsed));
   const { range, ...picked } = pickRange(
     villain,
     a.table,
@@ -285,6 +287,7 @@ export function savedHandFromParsed(
       handLabel: a.handLabel,
       villainName: a.villainName,
       opponents: a.opponents,
+      ...(log && { log }),
     }),
   };
 }

@@ -37,6 +37,8 @@ type Props = {
   streetEquity: StreetEquityRow[];
   /** Opens «Editar cartas» (D102). */
   onEditCards?: () => void;
+  /** Buttons next to the street tabs (line tree, history: D167, D168). */
+  tools?: ReactNode;
 };
 
 /** Cards that open «Editar cartas» on click. */
@@ -127,6 +129,7 @@ export function TopBar(p: Props) {
               </span>
             </button>
           ))}
+          {p.tools}
         </div>
       </div>
 

@@ -48,7 +48,7 @@ export function StreetEquityTable({ rows }: { rows: StreetEquityRow[] }) {
           <th className="pr-3 text-right font-normal">Combos</th>
           <th className="pr-3 text-right font-normal">Queda</th>
           <th className="pr-3 text-right font-normal">Tu eq.</th>
-          <th className="pr-3 text-right font-normal">Jugada</th>
+          <th className="pr-3 text-right font-normal">Línea</th>
           <th className="pr-3 text-right font-normal">Fold eq.</th>
           <th className="text-right font-normal">Eq. vs lo que sigue</th>
         </tr>

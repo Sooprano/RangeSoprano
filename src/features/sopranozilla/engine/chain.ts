@@ -258,8 +258,23 @@ function applyRowInverse(
 
 const isInverted = (st: StreetState, rowId: string) => st.invertedRows?.includes(rowId) ?? false;
 
-/** The effective ranges of one street, or null if the board does not reach it. */
-export function streetView(input: ChainInput, street: Street): StreetView | null {
+/**
+ * A line (D166): the row each street goes on with. Missing streets use their
+ * played row, so `{}` is the line on screen.
+ */
+export type LinePath = Partial<Record<Street, string>>;
+
+/** The row that `street` passes on to the next one on `path`. */
+export function lineRowOf(input: ChainInput, street: Street, path?: LinePath): string {
+  return path?.[street] ?? input.streets[street].playedRow;
+}
+
+/**
+ * The effective ranges of one street, or null if the board does not reach it.
+ * `path` (D166) picks, street by street, which row chains into the next one;
+ * without it each street chains its played row.
+ */
+export function streetView(input: ChainInput, street: Street, path?: LinePath): StreetView | null {
   const board = boardFor(input.hand, street);
   if (!board) return null;
 
@@ -286,8 +301,9 @@ export function streetView(input: ChainInput, street: Street): StreetView | null
     const prevBoard = boardFor(input.hand, s);
     if (!prevBoard) continue;
     // A played row always exists; if it ever went missing nothing continues.
-    if (isInverted(st, st.playedRow)) applyRowInverse(start, prevBoard, st, st.playedRow, input.filters);
-    else applyRow(start, prevBoard, st, st.playedRow, input.filters);
+    const row = lineRowOf(input, s, path);
+    if (isInverted(st, row)) applyRowInverse(start, prevBoard, st, row, input.filters);
+    else applyRow(start, prevBoard, st, row, input.filters);
   }
 
   const st = input.streets[street];
@@ -304,7 +320,16 @@ export function streetView(input: ChainInput, street: Street): StreetView | null
     }
   }
 
-  return { street, board, classes: classifyBoard(board), start, rows, inverse, liveCombos, liveMask };
+  return {
+    street,
+    board,
+    classes: classifyBoard(board),
+    start,
+    rows,
+    inverse,
+    liveCombos,
+    liveMask,
+  };
 }
 
 // ── Counts per table row ─────────────────────────────────────────────────────

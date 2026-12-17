@@ -479,8 +479,11 @@ const FAQS: readonly Faq[] = [
         calcula al instante tu{' '}
         <span className="font-medium text-content">equity exacta</span> contra lo que queda y
         el <span className="font-medium text-content">EV de cada acción</span> (check, bet de
-        varios tamaños, call o raise), y encadena el rango del flop al turn y al river. Puedes
-        editar el rango pintando el grid, ver los combos por palo, deshacer con Ctrl+Z e
+        varios tamaños, call o raise), y encadena el rango del flop al turn y al river. Con{' '}
+        <span className="font-medium text-content">Líneas</span> comparas el EV de varias
+        líneas de turn y river (pasar el turn y apostar el river, o apostar las dos calles) y
+        con <span className="font-medium text-content">Historial</span> ves la mano como se
+        jugó al lado de la línea que analizas. Puedes editar el rango pintando el grid, ver los combos por palo, deshacer con Ctrl+Z e
         importar o exportar el rango de cada calle. El rango preflop se arma como en las
         herramientas de siempre: una barra de % que llena desde la mejor equity (y otra manija
         para sacar las mejores, lo que va a 3bet), botones All, Pocket, Broadway y Suited, y
@@ -497,7 +500,7 @@ const FAQS: readonly Faq[] = [
       </>
     ),
     aPlain:
-      'Es el analizador de manos postflop de Range Soprano, en versión beta. Abres una mano (desde Análisis de manos, pegando el historial o con una mano de prueba) y en Sopranozilla filtras el rango del villano por categorías —set, top pair, proyectos de color o escalera, o filtros propios con reglas de palo— dándole a cada una un peso. La web calcula al instante tu equity exacta contra lo que queda y el EV de cada acción (check, bet de varios tamaños, call o raise), y encadena el rango del flop al turn y al river. Puedes editar el rango pintando el grid, ver los combos por palo, deshacer con Ctrl+Z e importar o exportar el rango de cada calle. El rango preflop se arma como en las herramientas de siempre: una barra de % que llena desde la mejor equity (y otra manija para sacar las mejores, lo que va a 3bet), botones All, Pocket, Broadway y Suited, y pesos. En manos de spins (3 jugadores o heads-up) elige solo el rango del rival según la línea preflop (limp, open, raise sobre limp, 3bet, shove), el stack efectivo y el tamaño: GTO para un Regular o rangos de recreacional para un Fish, y puedes pasar a otro stack con un clic. En cash elige el rango GTO del villano según su última decisión preflop (open, 3bet, 4bet o call) y el tamaño más cercano. Lee historiales de PokerStars, Winamax e iPoker (también en XML).',
+      'Es el analizador de manos postflop de Range Soprano, en versión beta. Abres una mano (desde Análisis de manos, pegando el historial o con una mano de prueba) y en Sopranozilla filtras el rango del villano por categorías —set, top pair, proyectos de color o escalera, o filtros propios con reglas de palo— dándole a cada una un peso. La web calcula al instante tu equity exacta contra lo que queda y el EV de cada acción (check, bet de varios tamaños, call o raise), y encadena el rango del flop al turn y al river. Con Líneas comparas el EV de varias líneas de turn y river (pasar el turn y apostar el river, o apostar las dos calles) y con Historial ves la mano como se jugó al lado de la línea que analizas. Puedes editar el rango pintando el grid, ver los combos por palo, deshacer con Ctrl+Z e importar o exportar el rango de cada calle. El rango preflop se arma como en las herramientas de siempre: una barra de % que llena desde la mejor equity (y otra manija para sacar las mejores, lo que va a 3bet), botones All, Pocket, Broadway y Suited, y pesos. En manos de spins (3 jugadores o heads-up) elige solo el rango del rival según la línea preflop (limp, open, raise sobre limp, 3bet, shove), el stack efectivo y el tamaño: GTO para un Regular o rangos de recreacional para un Fish, y puedes pasar a otro stack con un clic. En cash elige el rango GTO del villano según su última decisión preflop (open, 3bet, 4bet o call) y el tamaño más cercano. Lee historiales de PokerStars, Winamax e iPoker (también en XML).',
   },
   {
     group: 'Entrenar y estudiar',

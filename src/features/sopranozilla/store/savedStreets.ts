@@ -5,7 +5,7 @@
 
 import { z } from 'zod';
 import { formatCards } from '../engine/cards';
-import type { AnalyzerHandInput } from '../engine/chain';
+import type { AnalyzerHandInput, LinePath } from '../engine/chain';
 import type { ActionRowState } from '../engine/weights';
 import type { Street } from '../engine/equity';
 import type { AnalyzerStreetState, HandMeta } from './analyzerStore';
@@ -68,6 +68,13 @@ const zSaved = z
     key: z.string().max(400),
     activeStreet: z.enum(['flop', 'turn', 'river']),
     streets: z.object({ flop: zStreet, turn: zStreet, river: zStreet }).strict(),
+    // The lines kept to compare (D167); optional: older saves have none.
+    lines: z
+      .array(
+        z.object({ flop: zId.optional(), turn: zId.optional(), river: zId.optional() }).strict(),
+      )
+      .max(12)
+      .optional(),
   })
   .strict();
 
@@ -75,6 +82,8 @@ export type SavedStreets = {
   key: string;
   activeStreet: Street;
   streets: Record<Street, AnalyzerStreetState>;
+  /** Lines kept in the line tree (D167). */
+  lines?: LinePath[] | undefined;
 };
 
 /** Which hand the filtering belongs to: cards, hand number and villain. */

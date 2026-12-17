@@ -417,7 +417,7 @@ export function CategoryTable({ header, ...props }: Props) {
           </li>
         </ol>
         <p className="mt-2">
-          Peso efectivo = peso preflop × peso de la fila jugada en cada calle anterior × peso de
+          Peso efectivo = peso preflop × peso de la fila de la línea en cada calle anterior × peso de
           esta calle.
         </p>
       </details>

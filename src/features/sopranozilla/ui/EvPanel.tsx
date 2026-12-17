@@ -27,6 +27,8 @@ type Props = {
   bestId: string | null;
   selectedRow: string;
   playedRow: string;
+  /** The row of the action played in the hand (null: test hand). */
+  recordedRow: string | null;
   /** Pot of the street in bb (before the villain's bet), or undefined. */
   pot: number | undefined;
   /** "Villano apuesta": the villain's bet in % of the pot. */
@@ -258,7 +260,8 @@ export function EvPanel(p: Props) {
         </div>
       )}
 
-      <ul className="flex flex-col gap-1.5">
+      {/* With room the cards sit side by side instead of stretching (D169). */}
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-1.5">
         {p.rows.map((r) => {
           const selected = r.id === p.selectedRow;
           const played = r.id === p.playedRow;
@@ -330,18 +333,30 @@ export function EvPanel(p: Props) {
                     <Star className="h-3 w-3 fill-current" /> Mejor línea
                   </span>
                 )}
+                {r.id === p.recordedRow && (
+                  <span
+                    title="Lo que se jugó en la mano"
+                    className="rounded bg-surface-hover px-1 py-px text-[10px] font-medium text-content-muted"
+                  >
+                    En la mano
+                  </span>
+                )}
                 {played ? (
-                  <span className="flex items-center gap-0.5 rounded bg-sky-600/20 px-1 py-px text-[10px] font-medium text-sky-700 dark:text-sky-300">
-                    <Flag className="h-3 w-3" /> Jugada
+                  <span
+                    title="Esta fila pasa a la calle siguiente (la línea que estás analizando)"
+                    className="flex items-center gap-0.5 rounded bg-sky-600/20 px-1 py-px text-[10px] font-medium text-sky-700 dark:text-sky-300"
+                  >
+                    <Flag className="h-3 w-3" /> En la línea
                   </span>
                 ) : (
                   hasRange && (
                     <button
                       type="button"
                       onClick={() => p.onMarkPlayed(r.id)}
+                      title="Que esta fila pase a la calle siguiente"
                       className="rounded border border-border px-1.5 py-px text-[10px] text-content-muted hover:bg-surface-hover hover:text-content focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-light"
                     >
-                      Marcar como jugada
+                      Usar en la línea
                     </button>
                   )
                 )}
