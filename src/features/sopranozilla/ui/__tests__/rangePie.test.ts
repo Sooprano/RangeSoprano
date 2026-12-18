@@ -10,7 +10,7 @@ import { ROW_COLORS_STORE_KEY, useRowColorsStore } from '../../store/rowColorsSt
 import { rangePie } from '../rangePie';
 import { rowColorOf } from '../rowColors';
 import { combosOfClass } from '../../engine/combos';
-import { categoryWeightCells, classCombos, gridCells, tableModel } from '../viewModel';
+import { categoryWeightCells, classCombos, gridCells, startRef, tableModel } from '../viewModel';
 import { buildTestHand, DEFAULT_TEST_HAND } from '../testHand';
 
 const built = buildTestHand(DEFAULT_TEST_HAND);
@@ -123,6 +123,47 @@ describe('category window cells (D151)', () => {
     const target = { kind: 'cat', id: 'top-pair' } as const;
     const cells = categoryWeightCells(view, contOf(row), view.start, target, [], true);
     for (const c of cells) if (!Number.isNaN(c.weight)) expect(c.weight).toBeLessThanOrEqual(1);
+  });
+
+  // KQo at 50 % and KJo out of the range (both top pair on K♥ 9♥ 4♣).
+  const startWith = (kq: number, kj: number) => {
+    const start = Float64Array.from(view.start);
+    for (const id of combosOfClass('KQo')) if (view.liveMask[id] === 1) start[id] = kq;
+    for (const id of combosOfClass('KJo')) if (view.liveMask[id] === 1) start[id] = kj;
+    return { ...view, start };
+  };
+  const target = { kind: 'cat', id: 'top-pair' } as const;
+
+  it('D176: editing the range, a hand outside it is not in the window', () => {
+    const v = startWith(0.5, 0);
+    const cells = categoryWeightCells(v, v.start, v.start, target, [], true, v.start);
+    expect(cells.find((c) => c.hand === 'KJo')!.weight).toBeNaN();
+    expect(cells.find((c) => c.hand === 'KQo')!.combos).toBeGreaterThan(0);
+  });
+
+  it('D176: a hand lowered to 0 in the window stays, to bring it back', () => {
+    const opened = startWith(0.5, 0).start;
+    const v = startWith(0, 0);
+    const kq = categoryWeightCells(v, v.start, v.start, target, [], true, opened).find(
+      (c) => c.hand === 'KQo',
+    )!;
+    expect(kq.weight).toBe(0);
+  });
+
+  it('D177: the weight is relative to the range when it opened (100 = como estaba)', () => {
+    const opened = startWith(0.5, 0).start;
+    // As it was: a 50 % hand reads 100, not 50.
+    let v = startWith(0.5, 0);
+    let kq = categoryWeightCells(v, v.start, v.start, target, [], true, opened);
+    expect(kq.find((c) => c.hand === 'KQo')!.weight).toBeCloseTo(1, 9);
+    // Half of it (25 % in total) reads 50.
+    v = startWith(0.25, 0);
+    kq = categoryWeightCells(v, v.start, v.start, target, [], true, opened);
+    expect(kq.find((c) => c.hand === 'KQo')!.weight).toBeCloseTo(0.5, 9);
+    // What «100» means per combo: the weight it had, so 100 never lifts it.
+    expect(startRef(0.25, 0.5)).toBe(0.5);
+    expect(startRef(0.3, 0)).toBe(0.3);
+    expect(startRef(0, 0)).toBe(0);
   });
 });
 

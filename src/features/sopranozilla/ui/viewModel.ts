@@ -549,6 +549,14 @@ export function targetCombos(
 
 // ── Category weight panel (D151) ─────────────────────────────────────────────
 
+/**
+ * D177: what «100» means for a combo when the window edits the range — its
+ * weight when the window opened, or now if it was not in the range then.
+ */
+export function startRef(now: number, opened: number): number {
+  return opened > 0 ? opened : now;
+}
+
 export type CategoryWeightCell = {
   hand: HandNotation;
   /** Combos of the class in the category (start weight > 0 in «lo que sigue»;
@@ -563,7 +571,8 @@ export type CategoryWeightCell = {
  * Per hand, how much of its part in one table row (e.g. «FD 2 cartas»)
  * continues — what each cell of the category panel shows as a number and a
  * bar, so the weight of every hand can be read at a glance. With `start` it
- * is the weight of those combos in the range the villain arrives with.
+ * is the weight of those combos in the range the villain arrives with,
+ * relative to that range when the window opened (D177: 100 = como estaba).
  */
 export function categoryWeightCells(
   view: StreetView,
@@ -572,6 +581,13 @@ export function categoryWeightCells(
   target: RowTarget,
   filters: readonly CustomFilter[],
   start = false,
+  /**
+   * D176: with `start`, the range when the window opened. Only combos in the
+   * range now or then are part of the category: a hand outside the range is
+   * not shown, so a click cannot add it by mistake; one lowered to 0 in the
+   * window stays, to bring it back.
+   */
+  opened?: ComboWeights | null,
 ): CategoryWeightCell[] {
   const filterCtx = makeFilterContext(view.board, filters);
   return ALL_HANDS.map((hand) => {
@@ -584,8 +600,12 @@ export function categoryWeightCells(
       if (!inRow(id, cls, target, filters, filterCtx)) continue;
       const w = base[id] ?? 0;
       if (start) {
+        // D177: the weight is relative to the range when the window opened
+        // (100 = como estaba), so 100 never lifts a 50 % combo to 100 %.
+        const ref = startRef(view.start[id] ?? 0, opened?.[id] ?? 0);
+        if (ref <= 0) continue;
         num += view.start[id] ?? 0;
-        den += 1;
+        den += ref;
         if (w > 0) combos += w;
       } else if (w > 0) {
         num += Math.min(w, cont[id] ?? 0);

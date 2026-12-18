@@ -132,6 +132,7 @@ import {
   tableModel,
   targetCombos,
   categoryWeightCells,
+  startRef,
   type SuitRule,
 } from './viewModel';
 import { HoverCombos } from './HoverCombos';
@@ -269,6 +270,11 @@ export default function SopranozillaPage() {
   const [switchedNote, setSwitchedNote] = useState(false);
   // D163: filtering (②) the grid is for looking; it paints with «Pintar» on.
   const [paintOn, setPaintOn] = useState(false);
+  /** The range when the category window opened, editing it (D176). */
+  const [openedStart, setOpenedStart] = useState<{ key: string | null; w: ComboWeights | null }>({
+    key: null,
+    w: null,
+  });
   useEffect(() => {
     if (!switchedNote) return;
     const t = setTimeout(() => setSwitchedNote(false), 6000);
@@ -1150,6 +1156,11 @@ export default function SopranozillaPage() {
   // the next row (D160); deselecting the row (or the builder taking over the
   // grid) closes it.
   const panelTarget = weightPanel && !builder && selectedCategory ? selectedCategory : null;
+  // D176: editing the range, the window shows only what was in it when it
+  // opened (or is now) — taken once per window, hand and street.
+  const openedKey = panelTarget && editingStart && view ? `${catKey}|${view.board.join('')}` : null;
+  if (openedStart.key !== openedKey)
+    setOpenedStart({ key: openedKey, w: openedKey && view ? Float64Array.from(view.start) : null });
   const panelCells =
     panelTarget && cont
       ? categoryWeightCells(
@@ -1159,6 +1170,7 @@ export default function SopranozillaPage() {
           panelTarget,
           filters,
           editingStart,
+          openedStart.w,
         )
       : null;
   const panelCombos = panelCells?.reduce((a, c) => a + c.combos, 0) ?? 0;
@@ -1202,13 +1214,19 @@ export default function SopranozillaPage() {
     const limited = only ? targetCombos(view, only, filters, h) : null;
     if (limited && limited.length === 0) return;
     if (editingStart) {
-      if (stroke === 'restore') return;
-      const weight = stroke === 'remove' ? 0 : w / 100;
-      editStart(
-        activeStreet,
-        (limited ?? combosOfClass(h)).map((combo) => ({ combo, weight })),
-        view.start,
-      );
+      // In the window, restore = back to how it was when it opened (D177).
+      if (stroke === 'restore' && !limited) return;
+      const weight = stroke === 'remove' ? 0 : stroke === 'restore' ? 1 : w / 100;
+      // The category window (D176–D177): only combos in the range, and the
+      // weight relative to it — 100 = como estaba, never more.
+      const entries = limited
+        ? limited.flatMap((combo) => {
+            const ref = startRef(view.start[combo] ?? 0, openedStart.w?.[combo] ?? 0);
+            return ref > 0 ? [{ combo, weight: ref * weight }] : [];
+          })
+        : combosOfClass(h).map((combo) => ({ combo, weight }));
+      if (entries.length === 0) return;
+      editStart(activeStreet, entries, view.start);
       if (activeStreet === 'flop') persistPreflop();
       setNotice(null);
       return;
