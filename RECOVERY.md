@@ -19,6 +19,7 @@
 | Fase 69d — Sopranozilla hasta 1920 px (`AppLayout` `WIDE_ROUTES`) y círculo grande a la izquierda de todo con ≥ 1480 px (`RangePieChart big`, columnas de `SopranozillaPage`). D174. | `854d0ea` → `deac7cf` |
 | Fase 69e — Sopranozilla: el círculo grande muestra % y combos en cada porción y en su leyenda (una columna). D175. | `212d1f4` → `44ef15f` |
 | Fase 69f — Sopranozilla: editando el rango, la ventana de la categoría solo muestra manos del rango (`categoryWeightCells` con `opened`) y su peso es relativo a como estaban (`startRef`). D176–D177. | `0ba7888` → `870e6ab` |
+| Fase 69g — Sopranozilla: manda la primera fila ✓ en el orden de la tabla (`decide`/`byOrder`, antes el mayor ✓) y candado en la ventana para las manos que decide otra fila (`lockedBy`, `categoryWeightCells`/`targetCombos`/`rowSuitEntries` con `lockRow`). D178. | `13bbc82` → `339ab9a` |
 | Fase 68 — Sopranozilla: grid filtrado de solo lectura con botón «Pintar» (`SzGrid viewOnly`, `paintOn` en la página, `GridEditBar`), definición bajo el grid (`Tip hover={false}`, `highlightDefinition`) y nota del «—» en Draws. D163–D165. | `d368a6c` → `0b5f64d` |
 | Fase 67b — Sopranozilla: peso de la ventana de la categoría en degradado rosa 0 → ámbar 50 → verde 100 (`weightColor` en `CategoryWeightPanel`). D162. | `1c23af7` → `43a8798` |
 | Fase 67 — Sopranozilla: clic en una categoría abre su ventana (`clickRow`/`closeWeights`, `paintCell(…, only)`; el grid grande pinta la mano entera) + peso en pastilla oscura en `CategoryWeightPanel`. D160–D161. | `71e0800` → `457ee13` |
