@@ -48,9 +48,27 @@ describe('D154: the first ✓ starts the filter', () => {
     expect(edited().cats.set?.s).toBeNull();
   });
 
+  it('D179: taking off the only ✓ goes back to «Sin filtro», not to an empty filter', () => {
+    store().markRow(TOP, 'follow');
+    store().markRow(TOP, 'follow');
+    expect(isUnfilteredRow(edited())).toBe(true);
+    // The next ✓ starts the filter again.
+    store().markRow(SET, 'follow');
+    expect(edited().cats).toEqual({ set: { s: 'follow', w: 100 } });
+  });
+
+  it('D179: with another mark left (a ✗ or a painted hand) it stays a filter', () => {
+    store().markRow(TOP, 'follow');
+    store().markRow(NOTHING, 'exclude');
+    store().markRow(TOP, 'follow');
+    expect(isUnfilteredRow(edited())).toBe(false);
+    expect(edited().cats.nothing?.s).toBe('exclude');
+  });
+
   it('✗ on an unfiltered row only drops that row (everything else still follows)', () => {
     store().markRow(NOTHING, 'exclude');
     expect(edited().cats).toEqual({ ...fullActionRow().cats, nothing: { s: 'exclude', w: 100 } });
+    expect(edited().open).toBeUndefined();
   });
 
   it('«Sin filtro» takes the row back to no filter', () => {

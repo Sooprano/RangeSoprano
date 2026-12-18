@@ -570,6 +570,18 @@ export function isUnfilteredRow(row: ActionRowState): boolean {
   return row.open === true && sameActionRow(row, fullActionRow());
 }
 
+/** D179: no row marked ✓ or ✗ and no weight painted by hand. */
+export function isEmptyFilter(row: ActionRowState): boolean {
+  const marked = (m: Record<string, RowState | undefined>) =>
+    Object.values(m).some((st) => st !== undefined && st.s !== null);
+  return (
+    !marked(row.cats) &&
+    !marked(row.custom) &&
+    Object.keys(row.classOverrides).length === 0 &&
+    Object.keys(row.comboOverrides).length === 0
+  );
+}
+
 /** «Todo ✓ 100» marked on purpose (not «Sin filtro»). */
 export function isAllMarkedRow(row: ActionRowState): boolean {
   return row.open !== true && sameActionRow(row, fullActionRow());
@@ -839,10 +851,18 @@ export const useAnalyzerStore = create<AnalyzerStore>()((set, get) => {
             : { ...start, custom: { [target.id]: state } };
         }
         const next: RowState = { w: prev?.w ?? 100, s: prev?.s === mark ? null : mark };
-        return target.kind === 'cat'
-          ? { ...row, cats: { ...row.cats, [target.id]: next } }
-          : { ...row, custom: { ...row.custom, [target.id]: next } };
-      });
+        // Any mark leaves «Sin filtro» (only D179 below goes back to it).
+        const filtered: ActionRowState = { ...row };
+        delete filtered.open;
+        const after =
+          target.kind === 'cat'
+            ? { ...filtered, cats: { ...row.cats, [target.id]: next } }
+            : { ...filtered, custom: { ...row.custom, [target.id]: next } };
+        // D179: taking off the last mark (no ✓, no ✗, nothing painted) goes
+        // back to «Sin filtro» instead of an empty filter where nothing
+        // follows and the line drops to 0 combos.
+        return next.s === null && isEmptyFilter(after) ? unfilteredActionRow() : after;
+      }, true);
     },
 
     setClassOverride: (hand, weight) =>
