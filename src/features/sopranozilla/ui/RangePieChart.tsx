@@ -11,9 +11,14 @@ const SIZE = 180;
 /**
  * Its own column on a wide screen (D174): drawn at this size and scaled to
  * fill the column (about ¾ of the grid, as in the reference tool), legend
- * below in two columns.
+ * below with % and combos (D175).
  */
 const BIG = 300;
+
+/** Inside a slice: 39 or 165.5, not 39.00 (D175). */
+function shortCombos(n: number): string {
+  return String(Number(n.toFixed(1)));
+}
 
 function arcPath(from: number, to: number, r: number, C: number): string {
   // Angles in turns (0..1), clockwise from 12 o'clock.
@@ -90,6 +95,7 @@ export function RangePieChart({ pie, title, hovered, onHover, big = false }: Pro
                   y={C + r * Math.sin(mid)}
                   textAnchor="middle"
                   dominantBaseline="central"
+                  dy={big ? '-0.5em' : undefined}
                   className={cn(
                     'pointer-events-none fill-white font-semibold tabular-nums',
                     big ? 'text-[15px]' : 'text-[12px]',
@@ -97,6 +103,16 @@ export function RangePieChart({ pie, title, hovered, onHover, big = false }: Pro
                   style={{ paintOrder: 'stroke', stroke: 'rgb(0 0 0 / 0.55)', strokeWidth: 2 }}
                 >
                   {Math.round(a.share * 100)}%
+                  {/* Big circle: the slice's combos under its % (D175). */}
+                  {big && (
+                    <tspan
+                      x={C + r * Math.cos(mid)}
+                      dy="1.15em"
+                      className="text-[11px] font-medium"
+                    >
+                      {shortCombos(a.combos)}c
+                    </tspan>
+                  )}
                 </text>
               );
             })}
@@ -104,7 +120,7 @@ export function RangePieChart({ pie, title, hovered, onHover, big = false }: Pro
         <ul
           className={cn(
             'min-w-0 leading-tight',
-            big ? 'grid w-full grid-cols-2 gap-x-2 text-[12px]' : 'flex-1 text-[10px]',
+            big ? 'w-full max-w-[22rem] text-[12px]' : 'flex-1 text-[10px]',
           )}
         >
           {arcs.map((a) => (
@@ -128,9 +144,9 @@ export function RangePieChart({ pie, title, hovered, onHover, big = false }: Pro
                 />
                 <span className="truncate text-content-muted">{sliceLabel(a.key)}</span>
                 <span className="ml-auto text-content">{pct(a.share)}</span>
-                {!big && (
-                  <span className="w-10 text-right text-content-muted">{fmtCombos(a.combos)}</span>
-                )}
+                <span className={cn('text-right text-content-muted', big ? 'w-11' : 'w-10')}>
+                  {fmtCombos(a.combos)}
+                </span>
               </button>
             </li>
           ))}
