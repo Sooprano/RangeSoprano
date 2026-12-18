@@ -167,6 +167,41 @@ describe('category window cells (D151)', () => {
   });
 });
 
+describe('D178: locked hands in the category window', () => {
+  const over = { kind: 'cat', id: 'one-overcard' } as const;
+  const cellOf = (row: ReturnType<typeof fullActionRow>, hand: string) =>
+    categoryWeightCells(view, contOf(row), view.start, over, [], false, null, row).find(
+      (c) => c.hand === hand,
+    )!;
+
+  it('A9o (middle pair + an overcard): «Middle pair» above decides, locked in «Una overcard»', () => {
+    const row = fullActionRow();
+    row.cats['middle-pair'] = { s: 'follow', w: 62 };
+    const a9 = cellOf(row, 'A9o');
+    expect(a9.locked).toBeCloseTo(a9.combos, 9);
+    expect(a9.lockedBy).toBe('middle-pair');
+    expect(a9.weight).toBeCloseTo(0.62, 9);
+    // And «Una overcard» at 100 does not lift it (first ✓ decides).
+    row.cats['one-overcard'] = { s: 'follow', w: 100 };
+    expect(cellOf(row, 'A9o').weight).toBeCloseTo(0.62, 9);
+  });
+
+  it('A-high ✗ leaves AQo free for «Una overcard»', () => {
+    const row = fullActionRow();
+    row.cats['ace-high'] = { s: 'exclude', w: 100 };
+    const aq = cellOf(row, 'AQo');
+    expect(aq.locked).toBe(0);
+    expect(aq.lockedBy).toBe(null);
+  });
+
+  it('editing the range nothing is locked', () => {
+    const row = fullActionRow();
+    const cells = categoryWeightCells(view, view.start, view.start, over, [], true, null, null);
+    expect(cells.every((c) => c.locked === 0)).toBe(true);
+    expect(row.open).toBeUndefined();
+  });
+});
+
 describe('⚙ on rows with hands of their own weight', () => {
   const rowOf = (m: ReturnType<typeof tableModel>, id: string) =>
     m.groups.flatMap((g) => g.rows).find((r) => r.target.kind === 'cat' && r.target.id === id)!;

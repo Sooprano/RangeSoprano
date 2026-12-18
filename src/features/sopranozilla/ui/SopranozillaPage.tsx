@@ -25,7 +25,7 @@ import type { HandNotation, Range } from '@/types/poker';
 import { repickSaved, SOURCE_LABEL, spinsRangeLabel, type OpenOptions } from '../adapters/openHand';
 import { PRESETS_ENABLED } from '../presets';
 import type { RangeSource } from '../adapters/villainRange';
-import { CATEGORY_INFO } from '../engine/categories';
+import { CATEGORY_INFO, isCategoryId } from '../engine/categories';
 import {
   availableStreets,
   STREETS,
@@ -139,7 +139,7 @@ import { HoverCombos } from './HoverCombos';
 import { FloatingPanel } from './FloatingPanel';
 import { RangePieChart } from './RangePieChart';
 import { rangePie, sliceHex, type PieSliceKey } from './rangePie';
-import { rowColorOf } from './rowColors';
+import { NO_COLOR_HEX, ROW_COLORS, rowColorOf } from './rowColors';
 import { useRowColorsStore } from '../store/rowColorsStore';
 import { SuitPicker } from './SuitPicker';
 import { CategoryWeightPanel } from './CategoryWeightPanel';
@@ -159,6 +159,11 @@ type CategoryEdit = {
   base: Map<ComboId, number> | null;
   applied: unknown;
 };
+
+/** A table row from the id a weight resolution gives (D178). */
+function rowRefOf(id: string): RowTarget {
+  return isCategoryId(id) ? { kind: 'cat', id } : { kind: 'custom', id };
+}
 
 /** Id of the filter being built: highlighted in the grid, never saved. */
 const DRAFT_ID = '__draft__';
@@ -340,7 +345,8 @@ export default function SopranozillaPage() {
         catEdit && catEdit.key === key && catEdit.applied === (start ? v.start : row)
           ? catEdit
           : null;
-      const ids = targetCombos(v, target, filtersForEdit);
+      // D178: combos another row decides are left as they are.
+      const ids = targetCombos(v, target, filtersForEdit, undefined, start ? null : row);
       const rowW = (target.kind === 'cat' ? row.cats[target.id] : row.custom[target.id])?.w ?? 100;
       const base =
         fresh?.base ??
@@ -361,7 +367,7 @@ export default function SopranozillaPage() {
       } else {
         s.applyRowWeight(target, w, ids);
         if (rule.kind !== 'all')
-          s.setComboOverrides(rowSuitEntries(v, target, filtersForEdit, rule));
+          s.setComboOverrides(rowSuitEntries(v, target, filtersForEdit, rule, row));
       }
       const after = useAnalyzerStore.getState();
       const afterSt = after.streets[street];
@@ -1171,6 +1177,7 @@ export default function SopranozillaPage() {
           filters,
           editingStart,
           openedStart.w,
+          editingStart ? null : editedRow,
         )
       : null;
   const panelCombos = panelCells?.reduce((a, c) => a + c.combos, 0) ?? 0;
@@ -1211,7 +1218,10 @@ export default function SopranozillaPage() {
     w: number = brush,
     only: RowTarget | null = null,
   ) => {
-    const limited = only ? targetCombos(view, only, filters, h) : null;
+    // D178: a row's brush skips the combos a higher row decides.
+    const limited = only
+      ? targetCombos(view, only, filters, h, editingStart ? null : editedRow)
+      : null;
     if (limited && limited.length === 0) return;
     if (editingStart) {
       // In the window, restore = back to how it was when it opened (D177).
@@ -2011,6 +2021,15 @@ export default function SopranozillaPage() {
                   rule={catRule}
                   onRule={(rule) => editCategory({ rule })}
                   onClose={closeWeights}
+                  ownerOf={(id) => {
+                    const t = rowRefOf(id);
+                    const key = rowColorOf(t, rowColors);
+                    return {
+                      label: targetLabel(t) ?? id,
+                      hex: key ? ROW_COLORS[key].hex : NO_COLOR_HEX,
+                    };
+                  }}
+                  onOpenOwner={(id) => openWeights(rowRefOf(id))}
                 />
               </FloatingPanel>
             )}

@@ -6,6 +6,7 @@ import { makeFilterContext, type CustomFilter } from '../filterExpr';
 import {
   emptyActionRow,
   fullActionRow,
+  lockedBy,
   resolveComboWeight,
   type ActionRowState,
   type ResolveContext,
@@ -65,9 +66,18 @@ describe('weight precedence (§7)', () => {
     expect(c.comboDraws.map((d) => d.id)).toEqual(['bdsd-bdfd']);
   });
 
-  it('5 · generic rows: the highest ✓ among matching rows', () => {
+  it('5 · D178: the first ✓ in table order decides, not the highest', () => {
+    // The made row is above the draws: «Nada» at 30 keeps Q♥9♥ at 30.
     const r = row({ cats: { nothing: { s: 'follow', w: 30 }, 'bdfd-2': { s: 'follow', w: 70 } } });
-    expect(weightOf(Q9, r)).toMatchObject({ weight: 0.7, source: 'generic', row: 'bdfd-2' });
+    expect(weightOf(Q9, r)).toMatchObject({ weight: 0.3, source: 'generic', row: 'nothing' });
+  });
+
+  it('5 · D178: between draws, the one higher in the table decides', () => {
+    // K♥Q♥ on A♥ J♦ 2♣: gutshot 2 cartas (a T) + BDFD 2 cartas; gutshot is above.
+    const r = row({
+      cats: { 'gutshot-2': { s: 'follow', w: 40 }, 'bdfd-2': { s: 'follow', w: 90 } },
+    });
+    expect(weightOf('KhQh', r)).toMatchObject({ weight: 0.4, row: 'gutshot-2' });
   });
 
   it('5 · no ✓ row matches → 0 (neutral rows do not count)', () => {
@@ -187,5 +197,32 @@ describe('weight precedence (§7)', () => {
     const r = row({ cats: { nothing: { s: 'follow', w: 250 } }, classOverrides: { AKo: -30 } });
     expect(weightOf(Q9, r).weight).toBe(1);
     expect(weightOf('KsQc', row({ classOverrides: { KQo: -30 } })).weight).toBe(0);
+  });
+});
+
+describe('D178: locked in a lower row', () => {
+  const board = cards(BOARD);
+  const kq = combo('KhQh');
+  const ctx: ResolveContext = { filters: [], filterCtx: makeFilterContext(board, []) };
+  const lock = (r: ActionRowState, id: 'bdfd-2' | 'gutshot-2') =>
+    lockedBy(kq, classify(kq, board), r, { kind: 'cat', id }, ctx);
+
+  it('a ✓ made row above owns the combo: locked in the draw rows', () => {
+    const r = row({ cats: { 'king-high': { s: 'follow', w: 62 } } });
+    expect(lock(r, 'bdfd-2')).toBe('king-high');
+    expect(lock(r, 'gutshot-2')).toBe('king-high');
+  });
+
+  it('a row below does not lock it: the higher row would take it', () => {
+    const r = row({ cats: { 'bdfd-2': { s: 'follow', w: 90 } } });
+    expect(lock(r, 'gutshot-2')).toBe(null);
+    expect(lock(r, 'bdfd-2')).toBe(null);
+  });
+
+  it('weights painted by hand and «Sin filtro» lock nothing by themselves', () => {
+    expect(lock(row({ comboOverrides: { [kq]: 30 } }), 'bdfd-2')).toBe(null);
+    const open = { ...fullActionRow(), open: true };
+    expect(lock(open, 'bdfd-2')).toBe(null);
+    expect(lock(fullActionRow(), 'bdfd-2')).toBe('king-high');
   });
 });

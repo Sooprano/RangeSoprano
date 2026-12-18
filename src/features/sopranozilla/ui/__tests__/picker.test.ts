@@ -37,11 +37,12 @@ describe('4×4 suit picker', () => {
 
   it('lays out a pair on the upper triangle and explains each weight', () => {
     // K♥ 9♥ 4♣: 88 is PP < 2nd card; the 8♥ combos also have BDFD 1 carta.
+    // PP < 2nd ✗ + BDFD ✓: the ✗ does not cancel the ✓ (D178 keeps that).
     const row = fullActionRow();
-    row.cats['pp-below-second'] = { s: 'follow', w: 50 };
+    row.cats['pp-below-second'] = { s: 'exclude', w: 100 };
     row.cats['bdfd-1-high'] = { s: 'follow', w: 100 };
     const cont = new Float64Array(view.start).map((w, i) =>
-      i === id('8h8s') ? w : i === id('8d8c') ? w * 0.5 : w,
+      i === id('8h8s') ? w : i === id('8d8c') ? 0 : w,
     );
     const cells = classCombos(view, cont, row, '88', []);
     expect(cells).toHaveLength(6);
@@ -49,7 +50,7 @@ describe('4×4 suit picker', () => {
     const hs = cells.find((c) => c.combo === id('8h8s'))!;
     expect(hs.label).toBe('8♠8♥');
     expect(hs.reason).toBe('por: BDFD 1 carta alta');
-    expect(cells.find((c) => c.combo === id('8d8c'))!.reason).toBe('por: PP < 2nd card');
+    expect(cells.find((c) => c.combo === id('8d8c'))!.reason).toBe('excluido por: PP < 2nd card');
   });
 
   it('marks combos blocked by Hero or the board', () => {
@@ -105,7 +106,10 @@ describe('filter builder: suits that pass (D108)', () => {
 
   it('marks combos blocked by the board and by Hero (A♠K♠)', () => {
     const cells = filterComboBreakdown(flopView(), null, [], 'K9s');
-    const blocked = cells.filter((c) => c.blocked).map((c) => formatCombo(c.combo)).sort();
+    const blocked = cells
+      .filter((c) => c.blocked)
+      .map((c) => formatCombo(c.combo))
+      .sort();
     expect(blocked).toEqual([formatCombo(id('Kh9h')), formatCombo(id('Ks9s'))].sort());
     expect(cells.some((c) => c.passes)).toBe(false);
   });

@@ -4,19 +4,17 @@
 // readable. The slider picks a weight; a click (or drag) on a hand gives that
 // weight to the hand's combos of the category, «Toda la categoría» to all of
 // them. Replaces the violet control under the grid (D113 / D124).
+// D178: hands another row decides (a row higher in the table) show in that
+// row's color with a lock; they are not painted here and a click opens that
+// row's window.
 
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
-import { X } from 'lucide-react';
+import { Lock, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import type { HandNotation } from '@/types/poker';
 import { combos as fmtCombos, pct } from './format';
 import { RowSuitFilter } from './RowSuitFilter';
-import {
-  NO_COLOR_HEX,
-  ROW_COLOR_KEYS,
-  ROW_COLORS,
-  type RowColorKey,
-} from './rowColors';
+import { NO_COLOR_HEX, ROW_COLOR_KEYS, ROW_COLORS, type RowColorKey } from './rowColors';
 import type { PaintStroke } from './SzGrid';
 import type { CategoryWeightCell, SuitRule } from './viewModel';
 
@@ -44,7 +42,16 @@ type Props = {
   rule: SuitRule;
   onRule: (rule: SuitRule) => void;
   onClose: () => void;
+  /** D178: name and color of the row that decides locked hands. */
+  ownerOf: (rowId: string) => { label: string; hex: string };
+  /** D178: a click on a locked hand opens the window of the row deciding it. */
+  onOpenOwner: (rowId: string) => void;
 };
+
+/** A hand whose combos in the category are all decided by another row (D178). */
+function allLocked(c: CategoryWeightCell): boolean {
+  return c.locked > 0 && c.locked >= c.combos - 1e-9;
+}
 
 function strokeOf(e: { button?: number; altKey: boolean }): PaintStroke {
   if (e.button === 2) return 'remove';
@@ -77,6 +84,8 @@ export function CategoryWeightPanel({
   rule,
   onRule,
   onClose,
+  ownerOf,
+  onOpenOwner,
 }: Props) {
   const [weight, setWeight] = useState(initialWeight);
   const painting = useRef<PaintStroke | null>(null);
@@ -92,7 +101,14 @@ export function CategoryWeightPanel({
 
   const handAt = (e: PointerEvent<HTMLDivElement>): HandNotation | null =>
     (e.target as HTMLElement).closest<HTMLElement>('[data-cw-hand]')?.dataset.cwHand ?? null;
-  const inCat = new Set(cells.filter((c) => !Number.isNaN(c.weight)).map((c) => c.hand));
+  // Painting skips hands fully decided by another row (D178).
+  const inCat = new Set(
+    cells.filter((c) => !Number.isNaN(c.weight) && !allLocked(c)).map((c) => c.hand),
+  );
+  const lockedTotal = cells.reduce((a, c) => a + c.locked, 0);
+  const lockedOwners = [
+    ...new Set(cells.flatMap((c) => (c.lockedBy ? [ownerOf(c.lockedBy).label] : []))),
+  ];
 
   return (
     <div className="p-3">
@@ -108,6 +124,13 @@ export function CategoryWeightPanel({
             : {pct(total > 0 ? combos / total : 0)} ({fmtCombos(combos)} combos de{' '}
             {fmtCombos(total)})
           </span>
+          {lockedTotal > 0 && (
+            <span className="block text-xs text-content-muted">
+              <Lock aria-hidden className="mr-0.5 inline h-3 w-3 align-[-2px]" />
+              <span className="tabular-nums text-content">{fmtCombos(lockedTotal)}</span> combos los
+              decide otra fila de más arriba ({lockedOwners.join(', ')}): aquí no se cambian
+            </span>
+          )}
           {!Number.isNaN(follows) && (
             <span className="block text-xs text-content-muted">
               Sigue <span className="tabular-nums text-content">{pct(follows)}</span> de la
@@ -132,6 +155,12 @@ export function CategoryWeightPanel({
         style={{ gridTemplateColumns: 'repeat(13, minmax(0, 1fr))' }}
         onPointerDown={(e) => {
           const hand = handAt(e);
+          // A locked hand: its row's window (D178).
+          const lockedCell = cells.find((c) => c.hand === hand && allLocked(c));
+          if (lockedCell?.lockedBy && e.button === 0) {
+            onOpenOwner(lockedCell.lockedBy);
+            return;
+          }
           if (!hand || !inCat.has(hand)) return;
           const stroke = strokeOf(e);
           painting.current = stroke;
@@ -147,21 +176,38 @@ export function CategoryWeightPanel({
         {cells.map((c) => {
           const on = !Number.isNaN(c.weight);
           const w = on ? Math.round(c.weight * 100) : 0;
+          const lockAll = on && allLocked(c);
+          const owner = c.lockedBy ? ownerOf(c.lockedBy) : null;
+          const cellHex = lockAll && owner ? owner.hex : hex;
+          const title = !on
+            ? `${c.hand}: no está en «${label}»`
+            : lockAll && owner
+              ? `${c.hand}: ${w}% · lo decide «${owner.label}», más arriba en la tabla. Clic para abrir su ventana.`
+              : `${c.hand}: ${w}% · ${fmtCombos(c.combos - c.locked)} combos en «${label}»` +
+                (c.locked > 0 && owner
+                  ? ` · ${fmtCombos(c.locked)} los decide «${owner.label}»`
+                  : '');
           return (
             <div
               key={c.hand}
               data-cw-hand={c.hand}
-              title={
-                on
-                  ? `${c.hand}: ${w}% · ${fmtCombos(c.combos)} combos en «${label}»`
-                  : `${c.hand}: no está en «${label}»`
-              }
+              title={title}
               className={cn(
                 'relative flex aspect-square min-w-0 flex-col items-center justify-center rounded-[3px] pb-[3px] text-[9px] font-semibold leading-none sm:text-[10px]',
                 on ? 'text-white' : 'bg-cell-empty-offsuit text-content-muted opacity-25',
+                lockAll && 'cursor-pointer opacity-80 ring-1 ring-inset ring-white/25',
               )}
-              style={on ? { backgroundColor: `${hex}${w > 0 ? 'cc' : '55'}` } : undefined}
+              style={on ? { backgroundColor: `${cellHex}${w > 0 ? 'cc' : '55'}` } : undefined}
             >
+              {on && c.locked > 0 && (
+                <Lock
+                  aria-hidden
+                  className={cn(
+                    'pointer-events-none absolute right-[1px] top-[1px] text-white drop-shadow-[0_1px_1px_rgb(0_0_0/0.8)]',
+                    lockAll ? 'h-2.5 w-2.5' : 'h-2 w-2 opacity-70',
+                  )}
+                />
+              )}
               <span className="pointer-events-none drop-shadow-[0_1px_1px_rgb(0_0_0/0.6)]">
                 {c.hand}
               </span>
@@ -253,9 +299,7 @@ export function CategoryWeightPanel({
       </p>
 
       <div className="mt-3 border-t border-border pt-2">
-        <p className="mb-1 text-xs text-content-muted">
-          Color de la fila (la ✓ y el círculo):
-        </p>
+        <p className="mb-1 text-xs text-content-muted">Color de la fila (la ✓ y el círculo):</p>
         <div className="flex flex-wrap gap-1">
           {ROW_COLOR_KEYS.map((k) => (
             <button

@@ -32,6 +32,7 @@ import {
   type FilterExpr,
 } from '../engine/filterExpr';
 import {
+  lockedBy,
   pinEffect,
   resolveComboWeight,
   type ActionRowState,
@@ -65,6 +66,22 @@ export function inRow(
     if (err instanceof CircularFilterError) return false;
     throw err;
   }
+}
+
+/**
+ * D178: the row that decides `combo` instead of `target` (one higher in the
+ * table), so `target`'s window cannot change it. Null = free, or no `row`
+ * given (editing the range: nothing is locked there).
+ */
+export function lockOf(
+  combo: ComboId,
+  cls: ComboClass,
+  target: RowTarget,
+  row: ActionRowState | null | undefined,
+  filters: readonly CustomFilter[],
+  filterCtx: FilterContext,
+): string | null {
+  return row ? lockedBy(combo, cls, row, target, { filters, filterCtx }) : null;
 }
 
 // ── Grid ─────────────────────────────────────────────────────────────────────
@@ -481,12 +498,15 @@ export function rowSuitEntries(
   target: RowTarget,
   filters: readonly CustomFilter[],
   rule: SuitRule,
+  /** D178: skip the combos another row decides. */
+  lockRow?: ActionRowState | null,
 ): { combo: ComboId; weight: number | null }[] {
   const filterCtx = makeFilterContext(view.board, filters);
   const out: { combo: ComboId; weight: number | null }[] = [];
   for (const [combo, cls] of view.classes) {
     if (view.liveMask[combo] !== 1 || (view.start[combo] ?? 0) <= 0) continue;
     if (!inRow(combo, cls, target, filters, filterCtx)) continue;
+    if (lockOf(combo, cls, target, lockRow, filters, filterCtx)) continue;
     out.push({ combo, weight: holdsRule(combo, rule) ? null : 0 });
   }
   return out;
@@ -538,12 +558,19 @@ export function targetCombos(
   target: RowTarget,
   filters: readonly CustomFilter[],
   hand?: HandNotation,
+  /** D178: leave out the combos another row decides (locked in this row). */
+  lockRow?: ActionRowState | null,
 ): ComboId[] {
   const filterCtx = makeFilterContext(view.board, filters);
   const ids = hand ? combosOfClass(hand) : Array.from(view.classes.keys());
   return ids.filter((combo) => {
     const cls = view.classes.get(combo);
-    return !!cls && view.liveMask[combo] === 1 && inRow(combo, cls, target, filters, filterCtx);
+    return (
+      !!cls &&
+      view.liveMask[combo] === 1 &&
+      inRow(combo, cls, target, filters, filterCtx) &&
+      !lockOf(combo, cls, target, lockRow, filters, filterCtx)
+    );
   });
 }
 
@@ -563,8 +590,13 @@ export type CategoryWeightCell = {
    * live in «rango de inicio»). 0 = not in the category. */
   combos: number;
   /** 0..1: the part of those combos that continues («lo que sigue») or their
-   * weight in the range («rango de inicio»). NaN when not in the category. */
+   * weight in the range («rango de inicio»). NaN when not in the category.
+   * With locked combos (D178): of the free ones; of the locked ones when all are. */
   weight: number;
+  /** D178: combos of `combos` that another row decides (locked here). */
+  locked: number;
+  /** The row deciding most of them (a CategoryId or a custom filter id). */
+  lockedBy: string | null;
 };
 
 /**
@@ -588,12 +620,17 @@ export function categoryWeightCells(
    * window stays, to bring it back.
    */
   opened?: ComboWeights | null,
+  /** D178: the EV row being filtered — its combos decided by a higher row are locked. */
+  lockRow?: ActionRowState | null,
 ): CategoryWeightCell[] {
   const filterCtx = makeFilterContext(view.board, filters);
   return ALL_HANDS.map((hand) => {
     let num = 0;
     let den = 0;
     let combos = 0;
+    let lockNum = 0;
+    let locked = 0;
+    const owners = new Map<string, number>();
     for (const id of combosOfClass(hand)) {
       const cls = view.classes.get(id);
       if (!cls || view.liveMask[id] !== 1) continue;
@@ -608,11 +645,22 @@ export function categoryWeightCells(
         den += ref;
         if (w > 0) combos += w;
       } else if (w > 0) {
+        combos += w;
+        const owner = lockOf(id, cls, target, lockRow, filters, filterCtx);
+        if (owner) {
+          lockNum += Math.min(w, cont[id] ?? 0);
+          locked += w;
+          owners.set(owner, (owners.get(owner) ?? 0) + w);
+          continue;
+        }
         num += Math.min(w, cont[id] ?? 0);
         den += w;
-        combos += w;
       }
     }
-    return { hand, combos, weight: den > 0 ? num / den : Number.NaN };
+    let lockedBy: string | null = null;
+    let most = 0;
+    for (const [owner, n] of owners) if (n > most) [lockedBy, most] = [owner, n];
+    const weight = den > 0 ? num / den : locked > 0 ? lockNum / locked : Number.NaN;
+    return { hand, combos, weight, locked, lockedBy };
   });
 }

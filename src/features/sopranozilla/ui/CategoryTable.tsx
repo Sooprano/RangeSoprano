@@ -408,12 +408,15 @@ export function CategoryTable({ header, ...props }: Props) {
             grid esas manos llevan una esquinita celeste.
           </li>
           <li>
-            Filtros personalizados que lo incluyen: el mayor peso entre los ✓; si solo hay ✗, 0.
+            Filtros personalizados que lo incluyen: el peso del primer ✓ en la tabla; si solo hay ✗,
+            0.
           </li>
           <li>Combo draws que lo incluyen: igual que los filtros personalizados.</li>
           <li>
-            Su mano hecha y sus proyectos: el mayor peso entre las filas ✓. Un ✗ no anula un ✓ (ej.:
-            “No made hand ✗” + “BDFD ✓ 40” = 40). Si ninguna fila ✓ lo incluye, 0.
+            Su mano hecha y sus proyectos: manda la primera fila ✓ de arriba abajo (la mano hecha,
+            después los proyectos), así una fila de más abajo no deshace lo que pusiste más arriba;
+            en su ventana esas manos salen con candado. Un ✗ no anula un ✓ (ej.: “No made hand ✗” +
+            “BDFD ✓ 40” = 40). Si ninguna fila ✓ lo incluye, 0.
           </li>
         </ol>
         <p className="mt-2">

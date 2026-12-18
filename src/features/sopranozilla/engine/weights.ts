@@ -4,14 +4,20 @@
 // Precedence, highest first:
 //   1. combo override (4×4 suit picker)
 //   2. class override (brush on a 13×13 cell)
-//   3. custom filters that match: any ✓ → the highest ✓ weight; only ✗ → 0
+//   3. custom filters that match: the FIRST ✓ in table order decides; only ✗ → 0
 //   4. combo-draw rows that match: same rule
-//   5. generic rows (the made row + draw rows): the highest ✓ weight among
-//      the matching rows; no ✓ row matches → 0. A ✗ row is weight 0 but never
-//      cancels another ✓ row that also matches ("Nada ✗" + "BDFD ✓ 40" → 40).
+//   5. generic rows (the made row + draw rows): the first ✓ in table order
+//      (made row, then the draws top-down); no ✓ row matches → 0. A ✗ row is
+//      weight 0 but never cancels another ✓ row that also matches ("Nada ✗" +
+//      "BDFD ✓ 40" → 40).
+// D178: the first ✓ — not the highest — decides, so a row lower in the table
+// (e.g. «Una overcard» at 100) never undoes the weight given higher up (A8o in
+// «Middle pair» at 62). In the category window those combos are locked.
 
 import type { HandNotation } from '@/types/poker';
 import {
+  COMBO_DRAW_CATEGORIES,
+  DRAW_CATEGORIES,
   MADE_CATEGORIES,
   type CategoryId,
   type ComboDrawCategory,
@@ -80,21 +86,27 @@ function toFactor(pct: number): number {
 type Candidate = { id: string; state: RowState | undefined };
 
 /**
- * Applies the ✓/✗ rule to the matching rows. Returns the weight in percent
- * and the deciding row (the highest ✓, or a ✗ when only ✗ matched), or null
- * when no row was marked (the next precedence level decides).
+ * Applies the ✓/✗ rule to the matching rows, given in table order. Returns
+ * the weight in percent and the deciding row (the first ✓, D178; or a ✗ when
+ * only ✗ matched), or null when no row was marked (the next precedence level
+ * decides).
  */
 function decide(candidates: readonly Candidate[]): { pct: number; row: string } | null {
-  let best: { pct: number; row: string } | null = null;
   let excludedBy: string | null = null;
   for (const { id, state } of candidates) {
     if (!state || state.s === null) continue;
-    if (state.s === 'follow') {
-      if (!best || state.w > best.pct) best = { pct: state.w, row: id };
-    } else excludedBy ??= id;
+    if (state.s === 'follow') return { pct: state.w, row: id };
+    excludedBy ??= id;
   }
-  if (best) return best;
   return excludedBy !== null ? { pct: 0, row: excludedBy } : null;
+}
+
+/** Table order of the draw and combo-draw rows (D178). */
+const DRAW_ORDER = new Map<string, number>(DRAW_CATEGORIES.map((c, i) => [c, i]));
+const COMBO_DRAW_ORDER = new Map<string, number>(COMBO_DRAW_CATEGORIES.map((c, i) => [c, i]));
+function byOrder(order: ReadonlyMap<string, number>) {
+  return (a: { id: string }, b: { id: string }) =>
+    (order.get(a.id) ?? order.size) - (order.get(b.id) ?? order.size);
 }
 
 export type ResolveContext = {
@@ -143,14 +155,16 @@ export function resolveComboWeight(
   if (custom) return { weight: toFactor(custom.pct), source: 'custom', row: custom.row };
 
   const comboDraw = decide(
-    cls.comboDraws.map((d) => ({ id: d.id, state: row.cats[d.id as ComboDrawCategory] })),
+    [...cls.comboDraws]
+      .sort(byOrder(COMBO_DRAW_ORDER))
+      .map((d) => ({ id: d.id, state: row.cats[d.id as ComboDrawCategory] })),
   );
   if (comboDraw) {
     return { weight: toFactor(comboDraw.pct), source: 'combo-draw', row: comboDraw.row };
   }
 
   const generic: Candidate[] = [{ id: cls.made, state: row.cats[cls.made as MadeCategory] }];
-  for (const d of cls.draws) {
+  for (const d of [...cls.draws].sort(byOrder(DRAW_ORDER))) {
     if (d.id !== 'bdsd') generic.push({ id: d.id, state: row.cats[d.id as DrawCategory] });
   }
   const g = decide(generic);
@@ -171,6 +185,37 @@ export function resolveRowWeights(
   const out = new Float64Array(COMBO_COUNT);
   for (const [id, cls] of classes) out[id] = resolveComboWeight(id, cls, row, ctx).weight;
   return out;
+}
+
+/** A table row: a category or a custom filter. */
+export type RowRef = { kind: 'cat'; id: CategoryId } | { kind: 'custom'; id: CustomFilterId };
+
+/**
+ * D178: the row that decides this combo even if `target` were ✓ — a row
+ * higher in the table (or of a stronger level: custom filter, combo draw).
+ * The combo is then locked in `target`'s window: its weight is not
+ * `target`'s to give. Weights painted by hand do not count (they belong to
+ * the row that decides the combo). Null = `target` would decide it.
+ * In «Sin filtro» (D158) nothing is locked: the first ✓ starts the filter.
+ */
+export function lockedBy(
+  combo: ComboId,
+  cls: ComboClass,
+  row: ActionRowState,
+  target: RowRef,
+  ctx: ResolveContext,
+): string | null {
+  if (row.open) return null;
+  const follow: RowState = { s: 'follow', w: 100 };
+  const probe: ActionRowState = {
+    ...row,
+    cats: target.kind === 'cat' ? { ...row.cats, [target.id]: follow } : row.cats,
+    custom: target.kind === 'custom' ? { ...row.custom, [target.id]: follow } : row.custom,
+    classOverrides: {},
+    comboOverrides: {},
+  };
+  const r = resolveComboWeight(combo, cls, probe, ctx);
+  return r.row !== undefined && r.row !== target.id ? r.row : null;
 }
 
 /** A combo whose weight was set by hand: what it gets and what the table rows alone would give. */

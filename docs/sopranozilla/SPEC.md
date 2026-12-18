@@ -261,9 +261,9 @@ Orden de precedencia, de mayor a menor:
 
 1. **Override a nivel combo:** selector de palos 4×4.
 2. **Override a nivel clase:** pincel sobre la celda del grid 13×13.
-3. **Filtros personalizados** que matchean el combo: si alguno está marcado ✓, se usa el mayor peso entre ellos; si solo hay ✗, el peso es 0.
+3. **Filtros personalizados** que matchean el combo: si alguno está marcado ✓, decide **el primero en el orden de la tabla** (D178; antes, el mayor peso); si solo hay ✗, el peso es 0.
 4. **Filas de combo draw** que matchean: misma regla que el punto 3.
-5. **Filas genéricas** (la hecha + los proyectos): el **mayor** peso entre las filas ✓ que matchean.
+5. **Filas genéricas** (la hecha + los proyectos): decide **la primera fila ✓ en el orden de la tabla** —la mano hecha, después los proyectos de arriba abajo— (D178; antes, el mayor peso).
    - Si ninguna fila ✓ matchea, el peso es 0.
    - Una fila ✗ equivale a peso 0, pero **no anula** otra fila ✓ que también matchee. Ejemplo: "Nada ✗" + "BDFD ✓ 40" → el combo sigue con 40.
 
@@ -419,7 +419,7 @@ Otros requisitos:
 - El preset de **Check** es el rango completo (todo ✓ 100).
 - Los presets de **raise** (check-raise del villano) se definen en la Fase 6 con valores bajos en manos medias; propón una tabla y espera mi aprobación.
   - En el check-raise de flop OOP, **BDSD + BDFD** y **Gutshot + BDFD** son filas clave como farol: deben tener peso alto en esos presets.
-- Las overcards son proyectos (D33) y conservan sus valores, también los de river. Como el peso final es el **mayor** entre las filas ✓ que matchean (§7), un combo con par y overcard toma el más alto de los dos.
+- Las overcards son proyectos (D33) y conservan sus valores, también los de river. Desde D178 decide la primera fila ✓ en el orden de la tabla (§7): un combo con par y overcard toma el peso de la pareja si está ✓; la overcard solo decide si la fila de la pareja está ✗ o neutral.
 
 ## 13. Fases (detente y reporta al final de cada una)
 
